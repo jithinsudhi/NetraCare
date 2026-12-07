@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # NetraCare (Iteration 1)
 
 Booking website for a fictional eye clinic. All data is synthetic. See [SPEC.md](SPEC.md) for the plan and rules.
@@ -50,3 +51,7 @@ app/            routes: / (home), /about, /contact, /login, /portal
 components/     header, footer, booking form, appointment table, portal/ (patient, staff, doctor panels)
 lib/            api.ts (backend client), clinic.ts (clinic details), utils.ts
 ```
+=======
+# NetraCare
+Eye Clinic
+>>>>>>> 290e46399afe123d2a0d5aa47f35879ccdcefcb8
