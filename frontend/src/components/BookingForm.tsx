@@ -21,6 +21,9 @@ export function BookingForm({
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
+  const [reason, setReason] = useState("");
+  const [booking, setBooking] = useState(false);
+  const hasReason = reason.trim() !== "";
 
   const doctor = doctors.find((d) => d.id === doctorId);
   const patientIdForSlots = who?.patient_id;
@@ -39,14 +42,18 @@ export function BookingForm({
   }, [canQuery, doctorId, speciality, visitType, date, patientIdForSlots, tick]);
 
   async function book(time: string) {
+    setBooking(true);
     try {
-      const a = await api.book({ doctor_id: doctorId, speciality, visit_type: visitType, date, start_time: time, ...who });
+      const a = await api.book({ doctor_id: doctorId, speciality, visit_type: visitType, date, start_time: time, reason, ...who });
+      setReason("");
       onResult({ kind: "ok", text: `Booked ${a.speciality} with ${a.doctor_name} on ${a.date} at ${a.start_time} for ${a.patient_name}.` }, true);
     } catch (e) {
       onResult({ kind: kindOf(e), text: errText(e) }, false);
     }
+    setBooking(false);
     setTick((t) => t + 1); // refresh slots either way
   }
+
 
   const shownSlots = canQuery ? slots : [];
   const shownMessage = canQuery ? message : null;
@@ -77,7 +84,13 @@ export function BookingForm({
           <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
+      <label className="field">What is the reason for your visit?
+        <textarea className="input" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <span className="text-xs tabular-nums">{reason.length}/300</span>
+      </label>
       {!ready && <p className="text-sm text-muted">Choose who this booking is for first.</p>}
+      {shownSlots.length > 0 && !hasReason && <p className="text-sm text-muted">Enter the reason for the visit to pick a time.</p>}
+      {booking && <p className="text-sm text-muted">Booking…</p>}
       {canQuery && loading && <p className="text-sm text-muted">Loading slots…</p>}
       {shownMessage && <p className="text-sm text-muted">{shownMessage}</p>}
       {shownSlots.length > 0 && (
@@ -86,7 +99,7 @@ export function BookingForm({
             <button
               key={s}
               className="rounded-lg bg-accent-soft px-3 py-1.5 text-sm font-medium tabular-nums text-accent transition hover:ring-2 hover:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!ready}
+              disabled={!ready || !hasReason || booking}
               onClick={() => book(s)}
             >
               {s}

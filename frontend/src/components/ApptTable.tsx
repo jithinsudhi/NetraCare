@@ -22,7 +22,7 @@ export function ApptTable({
           <tr>
             <th className={th}>Date</th><th className={th}>Time</th>
             {showPatient && <th className={th}>Patient</th>}{showDoctor && <th className={th}>Doctor</th>}
-            <th className={th}>Speciality</th><th className={th}>Type</th><th className={th}>Status</th>
+            <th className={th}>Speciality</th><th className={th}>Type</th><th className={th}>Reason</th><th className={th}>Status</th>
             <th className={th}><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -35,6 +35,7 @@ export function ApptTable({
               {showDoctor && <td className={td}>{a.doctor_name}</td>}
               <td className={td}>{a.speciality}</td>
               <td className={td}>{a.visit_type === "new" ? "New" : "Follow-up"}</td>
+              <td className="min-w-48 max-w-xs break-words px-3 py-2.5">{a.reason ?? "—"}</td>
               <td className={td}>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill[a.status] ?? pill.booked}`}>{a.status}</span>
               </td>

@@ -4,3 +4,6 @@ sqlmodel
 tzdata
 pytest
 httpx
+langchain
+langchain-google-genai
+python-dotenv

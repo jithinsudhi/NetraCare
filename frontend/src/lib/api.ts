@@ -7,6 +7,7 @@ export interface PatientRow { id: string; name: string; mobile: string }
 export interface Appointment {
   id: string; patient_id: string; patient_name: string; doctor_id: string; doctor_name: string;
   speciality: string; visit_type: string; date: string; start_time: string; end_time: string; status: string;
+  reason: string | null; urgent: boolean;
 }
 export interface SlotsResult { slots: string[]; message: string | null }
 
@@ -51,5 +52,5 @@ export const api = {
   book: (body: Record<string, unknown>) => call<Appointment>("POST", "/appointments", body),
   appointments: (p: { date?: string; doctor_id?: string } = {}) => call<Appointment[]>("GET", "/appointments" + qs(p)),
   cancel: (id: string) => call<Appointment>("POST", `/appointments/${id}/cancel`),
-  complete: (id: string) => call<Appointment>("POST", `/appointments/${id}/complete`),
+  complete: (id: string, note: string) => call<Appointment>("POST", `/appointments/${id}/complete`, { note }),
 };

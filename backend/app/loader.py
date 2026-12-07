@@ -1,6 +1,6 @@
 """Load the CSV data pack into the database. Safe to run repeatedly.
 
-    python -m app.loader            # load core CSVs
+    python -m app.loader            # load core CSVs and data pack 2
     python -m app.loader --seed     # also load data/stretch/appointments_seed.csv (for tests)
 """
 import csv
@@ -12,7 +12,7 @@ from sqlmodel import Session, delete, select
 
 from . import config
 from .db import engine, init_db
-from .models import Appointment, Doctor, Holiday, Patient, WeeklySchedule
+from .models import Appointment, Doctor, Holiday, Patient, PatientProfile, WeeklySchedule
 
 
 def _rows(path: Path):
@@ -36,6 +36,32 @@ def load_core(session: Session, data_dir: Path = config.DATA_DIR) -> None:
     session.commit()
 
 
+def load_pack2(session: Session, data_dir: Path = config.DATA_DIR) -> None:
+    """Past visits and patient profiles. Insert-only: existing rows are never overwritten."""
+    for r in _rows(data_dir / "patient_profiles.csv"):
+        if session.get(PatientProfile, r["patient_id"]) is None:
+            session.add(
+                PatientProfile(
+                    patient_id=r["patient_id"], general_health=r["general_health"] or None,
+                    allergies=r["allergies"] or None,
+                )
+            )
+    # Visit ids are V001..., so they never collide with app bookings (A001...).
+    for r in _rows(data_dir / "past_visits.csv"):
+        if session.get(Appointment, r["visit_id"]) is None:
+            session.add(
+                Appointment(
+                    id=r["visit_id"], patient_id=r["patient_id"], doctor_id=r["doctor_id"],
+                    speciality=r["speciality"], visit_type=r["visit_type"],
+                    date=dt.date.fromisoformat(r["date"]),
+                    start_time=dt.time.fromisoformat(r["start_time"]),
+                    end_time=dt.time.fromisoformat(r["end_time"]),
+                    status="completed", reason=r["reason"], doctor_note=r["doctor_note"],
+                )
+            )
+    session.commit()
+
+
 def load_seed_appointments(session: Session, data_dir: Path = config.DATA_DIR) -> None:
     for r in _rows(data_dir / "stretch" / "appointments_seed.csv"):
         session.merge(
@@ -56,7 +82,9 @@ def run(seed: bool = False) -> None:
     with Session(engine) as session:
         load_core(session)
         if seed:
-            load_seed_appointments(session)
+            load_seed_appointments(session)  # test data: kept free of pack 2 history
+        elif config.LOAD_PACK2:
+            load_pack2(session)
         n = len(session.exec(select(Doctor)).all())
         print(f"Loaded. doctors={n}")
 

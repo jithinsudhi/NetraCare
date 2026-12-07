@@ -5,6 +5,7 @@ import tempfile
 _tmp = tempfile.mkdtemp()
 os.environ["NETRACARE_DB_URL"] = f"sqlite:///{_tmp}/test.db"
 os.environ["NOW_OVERRIDE"] = "2026-11-02T10:00"
+os.environ["NETRACARE_LOAD_PACK2"] = "0"  # test_pack2.py loads it explicitly
 
 import pytest  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402

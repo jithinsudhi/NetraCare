@@ -46,3 +46,25 @@ class Appointment(SQLModel, table=True):
     status: str = "booked"  # booked / cancelled / completed
     created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.timezone.utc))
     cancelled_by: Optional[str] = None  # patient / staff
+    # New columns must also be listed in db._NEW_COLUMNS so existing databases get them.
+    reason: Optional[str] = Field(default=None, max_length=300)  # what the patient said
+    doctor_note: Optional[str] = None  # doctors only: never send to a patient
+    urgent: bool = False  # the red-flag check flagged the reason
+
+
+class PatientProfile(SQLModel, table=True):
+    # Separate from Patient because load_core merges Patient rows on every startup.
+    patient_id: str = Field(primary_key=True, foreign_key="patient.id")
+    general_health: Optional[str] = None
+    allergies: Optional[str] = None
+
+
+class UrgentCase(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    patient_id: str = Field(foreign_key="patient.id", index=True)
+    appointment_id: Optional[str] = Field(default=None, foreign_key="appointment.id")
+    reason: str
+    category: str
+    why: str
+    created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.timezone.utc))
+    seen_at: Optional[dt.datetime] = None

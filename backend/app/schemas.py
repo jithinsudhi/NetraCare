@@ -50,8 +50,15 @@ class BookRequest(BaseModel):
     patient_id: Optional[str] = None
     mobile: Optional[str] = None
     name: Optional[str] = Field(default=None, max_length=100)
+    # Required, but checked in the endpoint so the refusal has a plain message.
+    reason: Optional[str] = None
 
 
+class CompleteRequest(BaseModel):
+    note: Optional[str] = None
+
+
+# Deliberately has no doctor_note: patients receive this model.
 class AppointmentOut(BaseModel):
     id: str
     patient_id: str
@@ -64,3 +71,5 @@ class AppointmentOut(BaseModel):
     start_time: str
     end_time: str
     status: str
+    reason: Optional[str] = None
+    urgent: bool = False  # always false for patients
