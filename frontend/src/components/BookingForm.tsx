@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, type Doctor } from "@/lib/api";
+import { api, ApiError, type Doctor } from "@/lib/api";
 import { errText, kindOf, todayISO, type Notice } from "@/lib/utils";
 
 /** Pick doctor, speciality, type and date, see free slots, click one to book. Used by Patient and Staff. */
@@ -24,6 +24,10 @@ export function BookingForm({
   const [reason, setReason] = useState("");
   const [booking, setBooking] = useState(false);
   const hasReason = reason.trim() !== "";
+  // Staff switching patient must not carry one patient's reason over to another.
+  const patientKey = who?.patient_id ?? (who ? "walk-in" : "");
+  const [reasonFor, setReasonFor] = useState(patientKey);
+  if (reasonFor !== patientKey) { setReasonFor(patientKey); setReason(""); }
 
   const doctor = doctors.find((d) => d.id === doctorId);
   const patientIdForSlots = who?.patient_id;
@@ -46,9 +50,9 @@ export function BookingForm({
     try {
       const a = await api.book({ doctor_id: doctorId, speciality, visit_type: visitType, date, start_time: time, reason, ...who });
       setReason("");
-      onResult({ kind: "ok", text: `Booked ${a.speciality} with ${a.doctor_name} on ${a.date} at ${a.start_time} for ${a.patient_name}.` }, true);
+      onResult({ kind: "ok", text: `Booked ${a.speciality} with ${a.doctor_name} on ${a.date} at ${a.start_time} for ${a.patient_name}.`, emergency: a.emergency_message }, true);
     } catch (e) {
-      onResult({ kind: kindOf(e), text: errText(e) }, false);
+      onResult({ kind: kindOf(e), text: errText(e), emergency: e instanceof ApiError ? e.emergency : null }, false);
     }
     setBooking(false);
     setTick((t) => t + 1); // refresh slots either way
@@ -90,7 +94,7 @@ export function BookingForm({
       </label>
       {!ready && <p className="text-sm text-muted">Choose who this booking is for first.</p>}
       {shownSlots.length > 0 && !hasReason && <p className="text-sm text-muted">Enter the reason for the visit to pick a time.</p>}
-      {booking && <p className="text-sm text-muted">Booking…</p>}
+      {booking && <p className="text-sm text-muted">Checking your reason and booking…</p>}
       {canQuery && loading && <p className="text-sm text-muted">Loading slots…</p>}
       {shownMessage && <p className="text-sm text-muted">{shownMessage}</p>}
       {shownSlots.length > 0 && (

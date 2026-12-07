@@ -10,8 +10,23 @@ os.environ["NETRACARE_LOAD_PACK2"] = "0"  # test_pack2.py loads it explicitly
 import pytest  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
-from app import loader  # noqa: E402
+from app import llm, loader, red_flags  # noqa: E402
 from app.db import engine, init_db  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_real_llm(monkeypatch):
+    """No test may call a real API, even when backend/.env holds a key."""
+
+    def refuse(temperature):
+        raise RuntimeError("real LLM calls are disabled in tests")
+
+    monkeypatch.setattr(llm, "chat_model", refuse)
+    # Bookings in tests are "not a red flag" unless a test says otherwise.
+    monkeypatch.setattr(
+        red_flags, "check_red_flags",
+        lambda text: red_flags.RedFlagResult(red_flag=False, category="none", why="faked"),
+    )
 
 
 @pytest.fixture()

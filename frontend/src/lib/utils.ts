@@ -1,6 +1,6 @@
 import { ApiError } from "./api";
 
-export type Notice = { kind: "ok" | "error" | "info"; text: string } | null;
+export type Notice = { kind: "ok" | "error" | "info"; text: string; emergency?: string | null } | null;
 
 export const errText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong.");
 

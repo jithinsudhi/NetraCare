@@ -5,12 +5,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from sqlmodel import Session, select
 
-from .. import clock, config
+from .. import clock, config, red_flags
 from ..auth import User, current_user, require_role
 from ..db import get_session
-from ..models import Appointment, Doctor, Patient
+from ..models import Appointment, Doctor, Patient, UrgentCase
 from ..rules import Refusal, check_booking, check_cancel, check_complete, to_time
-from ..schemas import AppointmentOut, BookRequest, CompleteRequest
+from ..schemas import AppointmentOut, BookingOut, BookRequest, CompleteRequest
 from .auth import get_or_create_patient
 
 router = APIRouter(tags=["appointments"])
@@ -21,6 +21,14 @@ _book_lock = threading.Lock()
 
 
 REASON_MAX = 300
+# Shown word for word. Patients get this and nothing about the category or why.
+EMERGENCY_MESSAGE = (
+    "What you describe needs urgent attention. Please come to the clinic now or go to the nearest emergency "
+    "department. Our staff have been notified."
+)
+CHECK_UNAVAILABLE_MESSAGE = (
+    "We couldn't check your reason just now. Please try again, or call the clinic if it's urgent."
+)
 
 
 def _clean_reason(reason: Optional[str]) -> str:
@@ -48,7 +56,7 @@ def _next_id(session: Session) -> str:
     return f"A{(max(ids) + 1 if ids else 1):03d}"
 
 
-@router.post("/appointments", response_model=AppointmentOut, status_code=201)
+@router.post("/appointments", response_model=BookingOut, status_code=201)
 def book(body: BookRequest, user: User = Depends(require_role("patient", "staff")), session: Session = Depends(get_session)):
     doctor = session.get(Doctor, body.doctor_id)
     if not doctor:
@@ -70,21 +78,45 @@ def book(body: BookRequest, user: User = Depends(require_role("patient", "staff"
 
     reason = _clean_reason(body.reason)
 
-    with _book_lock:
-        check_booking(
-            session, doctor=doctor, speciality=body.speciality, visit_type=body.visit_type,
-            date=body.date, start=body.start_time, now=clock.now(), patient_id=patient_id,
-        )
-        start_min = body.start_time.hour * 60 + body.start_time.minute
-        appt = Appointment(
-            id=_next_id(session), patient_id=patient_id, doctor_id=doctor.id, speciality=body.speciality,
-            visit_type=body.visit_type, date=body.date, start_time=body.start_time,
-            end_time=to_time(start_min + config.DURATION_MIN[body.visit_type]), reason=reason,
-        )
-        session.add(appt)
+    # Safety check first: before any clinic rule, and outside the lock because the call is slow.
+    try:
+        flag = red_flags.check_red_flags(reason)
+    except red_flags.CheckUnavailable:
+        raise Refusal("CHECK_UNAVAILABLE", CHECK_UNAVAILABLE_MESSAGE, 503)
+
+    case = None
+    if flag.red_flag:
+        # Committed at once: it must stand even if the booking is refused below.
+        case = UrgentCase(patient_id=patient_id, reason=reason, category=flag.category, why=flag.why)
+        session.add(case)
         session.commit()
-        session.refresh(appt)
-    return _out(appt, session, user.role)
+
+    try:
+        with _book_lock:
+            check_booking(
+                session, doctor=doctor, speciality=body.speciality, visit_type=body.visit_type,
+                date=body.date, start=body.start_time, now=clock.now(), patient_id=patient_id,
+            )
+            start_min = body.start_time.hour * 60 + body.start_time.minute
+            appt = Appointment(
+                id=_next_id(session), patient_id=patient_id, doctor_id=doctor.id, speciality=body.speciality,
+                visit_type=body.visit_type, date=body.date, start_time=body.start_time,
+                end_time=to_time(start_min + config.DURATION_MIN[body.visit_type]), reason=reason,
+                urgent=case is not None,
+            )
+            session.add(appt)
+            if case:
+                case.appointment_id = appt.id
+                session.add(case)
+            session.commit()
+            session.refresh(appt)
+    except Refusal as refusal:
+        if case:
+            refusal.emergency_message = EMERGENCY_MESSAGE
+        raise
+    return BookingOut(
+        **_out(appt, session, user.role).model_dump(), emergency_message=EMERGENCY_MESSAGE if case else None,
+    )
 
 
 @router.get("/appointments", response_model=list[AppointmentOut])

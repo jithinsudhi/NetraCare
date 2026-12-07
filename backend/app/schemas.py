@@ -54,6 +54,12 @@ class BookRequest(BaseModel):
     reason: Optional[str] = None
 
 
+class FactOut(BaseModel):
+    fact: str
+    caveat: str
+    fallback: bool
+
+
 class CompleteRequest(BaseModel):
     note: Optional[str] = None
 
@@ -73,3 +79,36 @@ class AppointmentOut(BaseModel):
     status: str
     reason: Optional[str] = None
     urgent: bool = False  # always false for patients
+
+
+class BookingOut(AppointmentOut):
+    emergency_message: Optional[str] = None  # set when the reason is a red flag
+
+
+# Staff only.
+class UrgentCaseOut(BaseModel):
+    id: int
+    patient_id: str
+    patient_name: str
+    mobile: str
+    appointment_id: Optional[str]
+    reason: str
+    category: str
+    why: str
+    created_at: dt.datetime
+
+
+class VisitOut(BaseModel):
+    date: dt.date
+    doctor_name: str
+    speciality: str
+    visit_type: str
+    reason: Optional[str] = None
+    note: Optional[str] = None
+
+
+# Doctors only: carries doctor notes.
+class SummaryOut(BaseModel):
+    summary: str
+    available: bool
+    visits: list[VisitOut]

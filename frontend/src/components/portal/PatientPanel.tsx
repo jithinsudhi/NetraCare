@@ -6,6 +6,7 @@ import { errText, kindOf, type Notice } from "@/lib/utils";
 import { ApptTable } from "@/components/ApptTable";
 import { Banner } from "@/components/Banner";
 import { BookingForm } from "@/components/BookingForm";
+import { FactCard } from "@/components/FactCard";
 
 export function PatientPanel({ session }: { session: Session }) {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -34,6 +35,7 @@ export function PatientPanel({ session }: { session: Session }) {
   return (
     <div className="grid gap-6">
       <Banner notice={notice} />
+      <FactCard />
       <section className="grid gap-3">
         <h2 className="text-xl font-semibold">Our doctors</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

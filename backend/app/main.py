@@ -8,7 +8,7 @@ from sqlmodel import Session
 from . import config
 from .db import engine, init_db
 from .loader import load_core, load_pack2
-from .routers import appointments, auth, doctors, slots
+from .routers import appointments, auth, doctors, fact, slots, summary, urgent
 from .rules import Refusal
 
 
@@ -30,11 +30,13 @@ app.add_middleware(
 
 @app.exception_handler(Refusal)
 async def refusal_handler(_: Request, exc: Refusal):
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"allowed": False, "outcome": exc.outcome, "reason_code": exc.code, "message": exc.message},
-    )
+    content = {"allowed": False, "outcome": exc.outcome, "reason_code": exc.code, "message": exc.message}
+    # Set by the booking endpoint when the reason was a red flag and the booking was still refused.
+    emergency = getattr(exc, "emergency_message", None)
+    if emergency:
+        content["emergency_message"] = emergency
+    return JSONResponse(status_code=exc.status_code, content=content)
 
 
-for r in (auth.router, doctors.router, slots.router, appointments.router):
-    app.include_router(r)
+for r in (auth, doctors, slots, appointments, fact, urgent, summary):
+    app.include_router(r.router)

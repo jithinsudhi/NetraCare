@@ -7,12 +7,13 @@ const pill: Record<string, string> = {
 };
 
 export function ApptTable({
-  rows, showPatient, showDoctor, onCancel, onComplete,
+  rows, showPatient, showDoctor, onCancel, onComplete, onOpenPatient, emptyText = "No appointments.",
 }: {
-  rows: Appointment[]; showPatient?: boolean; showDoctor?: boolean;
+  rows: Appointment[]; showPatient?: boolean; showDoctor?: boolean; emptyText?: string;
+  onOpenPatient?: (a: Appointment) => void;
   onCancel?: (a: Appointment) => void; onComplete?: (a: Appointment) => void;
 }) {
-  if (rows.length === 0) return <p className="text-sm text-muted">No appointments.</p>;
+  if (rows.length === 0) return <p className="text-sm text-muted">{emptyText}</p>;
   const th = "px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted";
   const td = "whitespace-nowrap px-3 py-2.5";
   return (
@@ -31,7 +32,14 @@ export function ApptTable({
             <tr key={a.id}>
               <td className={`${td} tabular-nums`}>{a.date}</td>
               <td className={`${td} tabular-nums`}>{a.start_time}–{a.end_time}</td>
-              {showPatient && <td className={td}>{a.patient_name}</td>}
+              {showPatient && (
+                <td className={td}>
+                  {onOpenPatient && a.status !== "cancelled"
+                    ? <button className="font-medium text-accent underline" onClick={() => onOpenPatient(a)}>{a.patient_name}</button>
+                    : a.patient_name}
+                  {a.urgent && <span className="ml-2 rounded-full bg-danger px-2 py-0.5 text-xs font-semibold text-white">Urgent</span>}
+                </td>
+              )}
               {showDoctor && <td className={td}>{a.doctor_name}</td>}
               <td className={td}>{a.speciality}</td>
               <td className={td}>{a.visit_type === "new" ? "New" : "Follow-up"}</td>

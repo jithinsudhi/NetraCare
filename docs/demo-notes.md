@@ -1,0 +1,50 @@
+# Demo notes: how the LLM features work
+
+## The shape of every chain
+
+`prompt template | chat model | output parser`. The model is built inside each call (`llm.chat_model`), so the app
+starts without a key. Every call has a timeout (`LLM_TIMEOUT_SECONDS`).
+
+| Feature | File | Temperature | Parser | If the call fails |
+|---|---|---|---|---|
+| Red-flag check | `backend/app/red_flags.py` | 0 | `PydanticOutputParser` | No booking (503) |
+| Doctor summary | `backend/app/llm.py` | 0 | `StrOutputParser` | "Summary unavailable", notes still shown |
+| Fact of the Day | `backend/app/llm.py` | 1.0 | `StrOutputParser` | Fixed fallback fact |
+
+## A patient clicks a time slot with a red-flag reason
+
+1. `BookingForm.tsx` sends `POST /appointments` with the reason.
+2. `routers/appointments.py` checks login, role and patient, then that the reason is 1 to 300 characters.
+3. `check_red_flags(reason)` runs **before any clinic rule**, outside the booking lock.
+   - **Sent to the model:** the instructions, the five categories, the format instructions and the reason between
+     `<reason>` tags. No name, mobile or history. `<` and `>` are replaced so the text cannot close the tag.
+   - **Comes back:** JSON with `red_flag`, `category`, `why`.
+   - **Parsed:** into the `RedFlagResult` Pydantic model. An unknown category or missing field is an error.
+     A named category with `red_flag=false` is treated as flagged.
+4. Failure of any kind: `CHECK_UNAVAILABLE`, nothing booked.
+5. Red flag: an `UrgentCase` is saved and committed at once.
+6. The normal rules run. Booked: the appointment is marked urgent and linked to the case. Refused: the case stays.
+7. Either way the response carries the fixed `emergency_message`, shown in red. The patient never receives
+   `category` or `why`.
+8. Staff see the case at the top of their screen (refreshed every 30 seconds) until they click **Mark seen**.
+
+## A doctor clicks a patient
+
+1. `PatientSummary.tsx` calls `GET /doctor/patients/{id}/summary?appointment_id=...`.
+2. `routers/summary.py` allows only a doctor, and only for an appointment of that doctor with that patient.
+3. `llm.build_record` assembles **everything the model sees**: age, general health, allergies, the reason of the
+   opened appointment, and every completed visit (date, doctor, clinic, note), newest first. No name, no mobile.
+   Missing values are left out; with no history it says "Past visits: none on record".
+4. The model writes plain text; `StrOutputParser` returns it as a string; code enforces the 120-word limit.
+5. The screen shows the label "AI summary of recorded notes. Check the notes below.", then the summary, then the
+   full notes. The notes come from the database, not the model.
+
+## Questions you may be asked
+
+- **Why does the caveat come from code?** Code adds it every time, word for word. A model could omit or reword it.
+- **Why not let the LLM decide bookings?** It can be wrong or unavailable. `rules.py` is unchanged since Iteration 1.
+- **What went wrong while building?** The first summary turned a visit to the "Glaucoma" clinic into a glaucoma
+  diagnosis for a patient with ocular hypertension. The record now says "Glaucoma clinic" and the prompt says a
+  clinic name is not a diagnosis. This is why the notes are always shown underneath.
+- **What is the weakest point?** If Gemini is down, urgent patients get no emergency message, only "try again, or
+  call the clinic if it's urgent". That follows the spec: never book without checking.

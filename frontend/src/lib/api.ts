@@ -10,10 +10,21 @@ export interface Appointment {
   reason: string | null; urgent: boolean;
 }
 export interface SlotsResult { slots: string[]; message: string | null }
+export interface Fact { fact: string; caveat: string; fallback: boolean }
+export interface Booking extends Appointment { emergency_message: string | null }
+export interface UrgentCase {
+  id: number; patient_id: string; patient_name: string; mobile: string; appointment_id: string | null;
+  reason: string; category: string; why: string; created_at: string;
+}
+export interface Visit { date: string; doctor_name: string; speciality: string; visit_type: string; reason: string | null; note: string | null }
+export interface Summary { summary: string; available: boolean; visits: Visit[] }
 
 /** A refusal or error from the backend, with a message safe to show to the user. */
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public reason?: string, public outcome?: string) {
+  constructor(
+    message: string, public status: number, public reason?: string, public outcome?: string,
+    public emergency?: string,
+  ) {
     super(message);
   }
 }
@@ -34,7 +45,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    if (data?.message) throw new ApiError(data.message, res.status, data.reason_code, data.outcome);
+    if (data?.message) throw new ApiError(data.message, res.status, data.reason_code, data.outcome, data.emergency_message);
     throw new ApiError("Please check the details you entered and try again.", res.status);
   }
   return data as T;
@@ -46,10 +57,15 @@ const qs = (o: Record<string, string | undefined>) =>
 export const api = {
   login: (body: { role: Role; mobile?: string; name?: string; doctor_id?: string }) => call<Session>("POST", "/login", body),
   doctors: () => call<Doctor[]>("GET", "/doctors"),
+  fact: (previous?: string) => call<Fact>("GET", "/fact-of-the-day" + qs({ previous })),
   patients: () => call<PatientRow[]>("GET", "/patients"),
   slots: (p: { doctor_id: string; date: string; speciality: string; visit_type: string; patient_id?: string }) =>
     call<SlotsResult>("GET", "/slots" + qs(p)),
-  book: (body: Record<string, unknown>) => call<Appointment>("POST", "/appointments", body),
+  book: (body: Record<string, unknown>) => call<Booking>("POST", "/appointments", body),
+  urgentCases: () => call<UrgentCase[]>("GET", "/urgent-cases"),
+  markSeen: (id: number) => call<UrgentCase>("POST", `/urgent-cases/${id}/seen`),
+  summary: (patientId: string, appointmentId: string) =>
+    call<Summary>("GET", `/doctor/patients/${encodeURIComponent(patientId)}/summary` + qs({ appointment_id: appointmentId })),
   appointments: (p: { date?: string; doctor_id?: string } = {}) => call<Appointment[]>("GET", "/appointments" + qs(p)),
   cancel: (id: string) => call<Appointment>("POST", `/appointments/${id}/cancel`),
   complete: (id: string, note: string) => call<Appointment>("POST", `/appointments/${id}/complete`, { note }),

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, type Appointment, type Doctor, type PatientRow } from "@/lib/api";
+import { api, type Appointment, type Doctor, type PatientRow, type UrgentCase } from "@/lib/api";
+import { UrgentList } from "@/components/UrgentList";
 import { errText, kindOf, type Notice } from "@/lib/utils";
 import { ApptTable } from "@/components/ApptTable";
 import { Banner } from "@/components/Banner";
@@ -29,6 +30,23 @@ export function StaffPanel() {
     api.patients().then(setPatients).catch(showError);
   }, []);
 
+  const [urgent, setUrgent] = useState<UrgentCase[]>([]);
+  const refreshUrgent = useCallback(() => api.urgentCases().then(setUrgent).catch(showError), []);
+  useEffect(() => {
+    refreshUrgent();
+    const timer = setInterval(refreshUrgent, 30000); // patients can raise cases at any time
+    return () => clearInterval(timer);
+  }, [refreshUrgent]);
+
+  async function markSeen(c: UrgentCase) {
+    try {
+      await api.markSeen(c.id);
+    } catch (e) {
+      showError(e);
+    }
+    refreshUrgent();
+  }
+
   async function cancel(a: Appointment) {
     try {
       await api.cancel(a.id);
@@ -45,6 +63,7 @@ export function StaffPanel() {
 
   return (
     <div className="grid gap-6">
+      <UrgentList cases={urgent} onSeen={markSeen} />
       <Banner notice={notice} />
       <section className="card">
         <h3 className="text-lg font-semibold">Book for a patient</h3>
@@ -72,6 +91,7 @@ export function StaffPanel() {
         doctors={doctors} who={who} ready={ready}
         onResult={(n, booked) => {
           setNotice(n);
+          refreshUrgent(); // a refused booking can still raise an urgent case
           if (booked) { refresh(); api.patients().then(setPatients).catch(showError); }
         }}
       />
