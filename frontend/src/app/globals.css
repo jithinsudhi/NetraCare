@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+/* Colour tokens: light by default, dark via prefers-color-scheme. Use as bg-surface, text-ink, etc. */
+:root {
+  --bg: #f6f8fa; --surface: #ffffff; --ink: #14212b; --muted: #55636e; --line: #d8e0e6;
+  --accent: #0d6e7a; --accent-strong: #0a5862; --accent-soft: #e2f1f2;
+  --danger: #b42318; --danger-soft: #fdecea; --ok: #1a7f4b; --ok-soft: #e6f4ec;
+  --info: #7a5300; --info-soft: #fff4dc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f171d; --surface: #16212a; --ink: #e4ebf0; --muted: #9aa9b4; --line: #2a3a46;
+    --accent: #5cc3cd; --accent-strong: #7fd3db; --accent-soft: #143238;
+    --danger: #f2877c; --danger-soft: #3a1b18; --ok: #6fd3a0; --ok-soft: #12301f;
+    --info: #f0c96a; --info-soft: #3a3014;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-white hover:bg-accent-strong dark:text-bg;
+  }
+  .btn-danger {
+    @apply border-danger text-danger hover:bg-danger-soft;
+  }
+  .field {
+    @apply grid gap-1 text-sm text-muted;
+  }
+  .input {
+    @apply min-w-40 rounded-lg border border-line bg-bg px-3 py-2 text-base text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-50;
+  }
+  .card {
+    @apply grid gap-3 rounded-xl border border-line bg-surface p-5;
+  }
+}
