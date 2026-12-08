@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, type Appointment, type Doctor, type PatientRow, type UrgentCase } from "@/lib/api";
+import { api, type Appointment, type Approval, type Doctor, type PatientRow, type UrgentCase } from "@/lib/api";
 import { UrgentList } from "@/components/UrgentList";
 import { errText, kindOf, type Notice } from "@/lib/utils";
 import { ApptTable } from "@/components/ApptTable";
+import { ApprovalList } from "@/components/ApprovalList";
 import { Banner } from "@/components/Banner";
 import { BookingForm } from "@/components/BookingForm";
 import { SearchDebug } from "@/components/SearchDebug";
@@ -39,6 +40,25 @@ export function StaffPanel() {
     return () => clearInterval(timer);
   }, [refreshUrgent]);
 
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const refreshApprovals = useCallback(() => api.approvals().then(setApprovals).catch(showError), []);
+  useEffect(() => {
+    refreshApprovals();
+    const timer = setInterval(refreshApprovals, 30000);
+    return () => clearInterval(timer);
+  }, [refreshApprovals]);
+
+  async function decide(r: Approval, approve: boolean) {
+    try {
+      await api.decide(r.id, approve);
+      setNotice({ kind: "ok", text: `${approve ? "Approved" : "Rejected"} ${r.patient_name}'s ${r.action} request.` });
+    } catch (e) {
+      showError(e);
+    }
+    refreshApprovals();
+    refresh();
+  }
+
   async function markSeen(c: UrgentCase) {
     try {
       await api.markSeen(c.id);
@@ -56,6 +76,7 @@ export function StaffPanel() {
       setNotice({ kind: kindOf(e), text: errText(e) });
     }
     refresh();
+    refreshApprovals(); // a direct cancel clears that appointment's request
   }
 
   const walkIn = forWhom === "walkin";
@@ -65,6 +86,7 @@ export function StaffPanel() {
   return (
     <div className="grid gap-6">
       <UrgentList cases={urgent} onSeen={markSeen} />
+      <ApprovalList requests={approvals} onDecide={decide} />
       <Banner notice={notice} />
       <section className="card">
         <h3 className="text-lg font-semibold">Book for a patient</h3>

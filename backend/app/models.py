@@ -69,3 +69,18 @@ class UrgentCase(SQLModel, table=True):
     created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.timezone.utc))
     seen_at: Optional[dt.datetime] = None
     source: str = "booking"  # booking / chat
+
+
+class ApprovalRequest(SQLModel, table=True):
+    """A patient's cancel or reschedule inside 2 hours, waiting for Staff."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    appointment_id: str = Field(foreign_key="appointment.id", index=True)
+    patient_id: str = Field(foreign_key="patient.id", index=True)
+    action: str  # cancel / reschedule
+    new_doctor_id: Optional[str] = None  # reschedule only
+    new_date: Optional[dt.date] = None
+    new_start: Optional[dt.time] = None
+    status: str = "pending"  # pending / approved / rejected
+    created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.timezone.utc))
+    decided_at: Optional[dt.datetime] = None

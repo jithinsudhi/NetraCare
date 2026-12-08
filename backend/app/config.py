@@ -13,7 +13,7 @@ DB_URL = os.getenv("NETRACARE_DB_URL", f"sqlite:///{ROOT / 'backend' / 'netracar
 
 CLINIC_TZ = "Asia/Kolkata"
 # Fixed "now" for testing, e.g. NOW_OVERRIDE=2026-11-02T10:00 (clinic local time).
-NOW_OVERRIDE = os.getenv("NOW_OVERRIDE") or None
+NOW_OVERRIDE = os.getenv("NOW_OVERRIDE") or os.getenv("CLINIC_NOW") or None
 # Past visits and profiles (data pack 2). Tests turn this off: the history changes follow-up results.
 LOAD_PACK2 = os.getenv("NETRACARE_LOAD_PACK2", "1") != "0"
 

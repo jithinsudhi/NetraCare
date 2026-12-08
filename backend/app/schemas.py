@@ -79,6 +79,7 @@ class AppointmentOut(BaseModel):
     status: str
     reason: Optional[str] = None
     urgent: bool = False  # always false for patients
+    request: Optional[str] = None  # latest late-change request, in words
 
 
 class BookingOut(AppointmentOut):
@@ -115,20 +116,44 @@ class SummaryOut(BaseModel):
     visits: list[VisitOut]
 
 
-class ChatMessage(BaseModel):
-    role: Literal["user", "assistant"]
-    text: str
-
-
 class ChatRequest(BaseModel):
-    message: str  # length checked in the endpoint, for a plain refusal message
-    history: list[ChatMessage] = Field(default_factory=list, max_length=50)  # only the last 6 are used
+    thread_id: str
+    message: Optional[str] = None  # a typed message...
+    confirm: Optional[bool] = None  # ...or the answer to the confirmation card
+
+
+class PendingAction(BaseModel):
+    summary: str
 
 
 class ChatOut(BaseModel):
-    type: Literal["answer", "unknown", "emergency", "booking", "not_eye", "off_topic"]
+    type: Literal["reply", "emergency"]
     text: str
-    sources: list[str] = Field(default_factory=list)  # built by code from chunk metadata
+    sources: list[str] = Field(default_factory=list)  # added by code from the document search
+    pending_action: Optional[PendingAction] = None
+
+
+class RescheduleRequest(BaseModel):
+    doctor_id: str
+    date: dt.date
+    start_time: dt.time
+
+
+# Staff only.
+class ApprovalOut(BaseModel):
+    id: int
+    action: str
+    status: str
+    appointment_id: str
+    patient_name: str
+    doctor_name: str
+    speciality: str
+    date: dt.date
+    start_time: str
+    new_doctor_name: Optional[str] = None
+    new_date: Optional[dt.date] = None
+    new_start: Optional[str] = None
+    created_at: dt.datetime
 
 
 # Staff only.

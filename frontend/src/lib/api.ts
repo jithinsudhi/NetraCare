@@ -7,7 +7,7 @@ export interface PatientRow { id: string; name: string; mobile: string }
 export interface Appointment {
   id: string; patient_id: string; patient_name: string; doctor_id: string; doctor_name: string;
   speciality: string; visit_type: string; date: string; start_time: string; end_time: string; status: string;
-  reason: string | null; urgent: boolean;
+  reason: string | null; urgent: boolean; request: string | null;
 }
 export interface SlotsResult { slots: string[]; message: string | null }
 export interface Fact { fact: string; caveat: string; fallback: boolean }
@@ -16,9 +16,13 @@ export interface UrgentCase {
   id: number; patient_id: string; patient_name: string; mobile: string; appointment_id: string | null;
   reason: string; category: string; why: string; source: "booking" | "chat"; created_at: string;
 }
-export interface ChatTurn { role: "user" | "assistant"; text: string }
 export interface ChatReply {
-  type: "answer" | "unknown" | "emergency" | "booking" | "not_eye" | "off_topic"; text: string; sources: string[];
+  type: "reply" | "emergency"; text: string; sources: string[]; pending_action: { summary: string } | null;
+}
+export interface Approval {
+  id: number; action: "cancel" | "reschedule"; status: string; appointment_id: string; patient_name: string;
+  doctor_name: string; speciality: string; date: string; start_time: string;
+  new_doctor_name: string | null; new_date: string | null; new_start: string | null;
 }
 export interface SearchHit { chunk_id: string; source: string; section: string; score: number }
 export interface SearchResult { keyword: SearchHit[]; vector: SearchHit[]; hybrid: SearchHit[]; error: string | null }
@@ -68,7 +72,9 @@ export const api = {
   slots: (p: { doctor_id: string; date: string; speciality: string; visit_type: string; patient_id?: string }) =>
     call<SlotsResult>("GET", "/slots" + qs(p)),
   book: (body: Record<string, unknown>) => call<Booking>("POST", "/appointments", body),
-  chat: (message: string, history: ChatTurn[]) => call<ChatReply>("POST", "/chat", { message, history }),
+  chat: (body: { thread_id: string; message?: string; confirm?: boolean }) => call<ChatReply>("POST", "/chat", body),
+  approvals: () => call<Approval[]>("GET", "/staff/approvals"),
+  decide: (id: number, approve: boolean) => call<Approval>("POST", `/staff/approvals/${id}/${approve ? "approve" : "reject"}`),
   searchDebug: (q: string) => call<SearchResult>("GET", "/staff/search-debug" + qs({ q })),
   urgentCases: () => call<UrgentCase[]>("GET", "/urgent-cases"),
   markSeen: (id: number) => call<UrgentCase>("POST", `/urgent-cases/${id}/seen`),

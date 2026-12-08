@@ -92,3 +92,44 @@ Any failure in steps 4 to 6: "Sorry, I can't answer just now." Nothing is guesse
 - **Weakest points:** routing depends on the right section reaching the top 4. "My eyes water and itch a little" goes
   to Dry eye, not General, because the General section is not retrieved. The safety check sees only the latest
   message, not the history.
+
+# Iteration 4: the booking agent
+
+## One message, from the patient to a database row
+
+"Book my retina follow-up with Dr. Shah next Friday morning, the earliest time. Reason: diabetic eye review"
+
+1. `ChatPanel.tsx` sends `POST /chat {thread_id, message}`. Nothing else: the server keeps the conversation.
+2. `routers/chat.py` checks the role and length. `agent.respond` keys the thread as `patient_id:thread_id`.
+3. `red_flag` node: `check_red_flags` on the typed words.
+4. `agent` node: a system prompt built from the database (date, calendar, doctors, this patient's appointments and past
+   visits, no notes or health details) plus at most the last 20 messages. The model asks for `find_slots`.
+5. `tools` node runs it. It reuses `check_booking` through `slots.day_slots`. Back to `agent`.
+6. The model asks for `book_appointment`. The tool calls `interrupt()` with a one-line summary. **The graph stops.**
+7. The card shows. **Confirm** sends `{thread_id, confirm: true}`, resumed with `Command(resume="yes")`.
+8. The tool runs again from the top, passes `interrupt()` and calls `booking.book`, the same function as the website:
+   red-flag check on the reason, `rules.check_booking` under a lock, then the row is saved.
+9. On success, **code** writes "Booked: ..." and the turn ends. A refusal goes back to the model, which explains it
+   from the reason code and message.
+
+## Who decides what
+
+| Decision | Who |
+|---|---|
+| Which tool, which time to offer, how to explain a refusal | The model |
+| Whether it is allowed | `rules.py` |
+| Whether to go ahead | The patient, on the card |
+| Late cancel or reschedule | Staff |
+| Red flags, which patient, sources, "I don't know" | Code |
+
+## Questions you may be asked
+
+- **How does the model pick a tool?** From each tool's name, one-line description and typed arguments (`tools.py`).
+- **Why is the patient id not an argument?** The model could then be talked into acting for someone else. It comes from
+  the login through the graph config.
+- **Why must an action be the only tool call?** Resuming after Confirm re-runs the whole tools step; anything else in it
+  would run twice.
+- **What if the model fails right after booking?** Code reads the tool result and reports it, so nobody books twice.
+- **What went wrong while building?** After a successful booking the agent saw the new row in its own prompt and said
+  "you already have one". A prompt rule did not stop it, so code now writes the success message. "The earliest weekday
+  that week" was read as the following week (a prompt fix).

@@ -8,10 +8,31 @@ Booking website for a fictional eye clinic. All data is synthetic. See [SPEC.md]
 - **Red-flag check** on every booking reason. An urgent symptom shows an emergency message and raises a case at the top of the Staff view.
 - **Fact of the Day** on the patient screen.
 - **Doctor screen**: month calendar, a required note to complete a visit, and an AI summary of a patient's recorded notes.
-- **Patient chat**: answers only from the three clinic documents, with sources, or "I don't know"; suggests a speciality; runs the red-flag check on every message. It cannot see slots or book.
+- **Booking agent** (patient chat): finds free times and books, cancels and reschedules after you press Confirm; answers from the clinic documents with sources, or "I don't know"; runs the red-flag check on every message.
+- **Late changes**: a patient's cancel or reschedule inside 2 hours waits for Staff to approve or reject.
 - **Search debug** (Staff): what keyword, vector and hybrid search each find.
 
-The LLM never decides a booking. It only flags a message, writes a fact, restates recorded notes, or answers from clinic documents.
+The LLM never decides whether a booking is allowed. The chat agent chooses tools and explains; `rules.py` decides, and
+nothing changes until the patient confirms.
+
+## The agent graph
+
+```mermaid
+graph TD
+    start([patient message]) --> red_flag
+    red_flag -- "red flag, or check failed" --> stop([end])
+    red_flag --> agent
+    agent -- "asks for tools" --> tools
+    tools --> agent
+    agent -- "reply" --> stop
+    tools -. "book / cancel / reschedule: interrupt(), wait for Confirm or No" .-> card([confirmation card])
+    card -. "Command(resume)" .-> tools
+```
+
+- `red_flag`: code runs the safety check on every typed message.
+- `agent`: the model, given today's date, a 30-day calendar and the patient's appointments and past visits.
+- `tools`: search the documents, list doctors, find slots, my appointments, book, cancel, reschedule. They call the same
+  functions as the website (`backend/app/booking.py`). The patient comes from the login, never from the model.
 
 ## Set up the API key (Gemini)
 
@@ -88,6 +109,19 @@ To run `questions.csv` and `routing_samples.csv` through the real chat (about 10
 .\.venv\Scripts\python.exe scripts\check_chat.py
 ```
 
+To play the 24 booking scenarios on a fixed clock (about 15 minutes, uses quota; your own database is not touched):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_scenarios.py
+```
+
+## Check Iteration 4 by hand
+
+Rebuild the index first (the policy document changed). Use the table in section 10 of the Iteration 4 handout (plan:
+[SPEC.md sections 31-38](SPEC.md); prompts: [PROMPTS-iteration-4.md](PROMPTS-iteration-4.md)). For the late-cancel
+check outside clinic hours, set `NOW_OVERRIDE`. Chats are held in memory, so restarting the backend forgets them.
+Doctor leave (R7, optional) is not built.
+
 ## Check Iteration 3 by hand
 
 Use the table in section 10 of the Iteration 3 handout (plan: [SPEC.md sections 23-30](SPEC.md)). Log in as a patient
@@ -103,8 +137,11 @@ different patient for each red-flag reason. Notes for explaining the design are 
 
 - Login is deliberately simple (not secure): anyone can sign in as Staff or any doctor.
 - The Gemini model sometimes times out; the user is asked to try again.
-- The Gemini free tier allows 15 requests a minute and one chat message uses up to 3, plus an embedding. A fast demo
-  can hit the limit.
+- The Gemini free tier allows 15 requests a minute and one chat message can use 3 to 8. Pause between messages in a demo.
+- The agent can misread a request; always read the confirmation card. A card can still be refused by the rules.
+- The Gemini free tier also has a daily limit (500 requests for this model). When it is used up, the chat does not
+  answer and booking is refused until it resets.
+- One message carries out at most one action.
 - Chat sources prove which chunks the model named, not that every sentence is right. Naming no condition rests on the prompt.
 - Routing can miss when the right section is not in the top 4 (for example mild watering and itching goes to Dry eye).
 - Fact of the Day can state things inaccurately. A word check blocks conditions and treatments, not wrong facts.

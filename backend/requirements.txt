@@ -13,3 +13,8 @@ langchain-classic
 langchain-community
 langchain-text-splitters
 rank-bm25
+langgraph
+langchain-core
+google-genai
+pydantic
+sqlalchemy

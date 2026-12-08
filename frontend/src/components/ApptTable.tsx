@@ -46,6 +46,7 @@ export function ApptTable({
               <td className="min-w-48 max-w-xs break-words px-3 py-2.5">{a.reason ?? "—"}</td>
               <td className={td}>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill[a.status] ?? pill.booked}`}>{a.status}</span>
+                {a.request && <span className="mt-1 block text-xs text-info">{a.request}</span>}
               </td>
               <td className={`${td} flex gap-2`}>
                 {a.status === "booked" && onCancel && <button className="btn btn-danger py-1" onClick={() => onCancel(a)}>Cancel</button>}

@@ -37,7 +37,7 @@ export function PatientPanel({ session }: { session: Session }) {
     <div className="grid gap-6">
       <Banner notice={notice} />
       <FactCard />
-      <ChatPanel />
+      <ChatPanel onChanged={refresh} />
       <section className="grid gap-3">
         <h2 className="text-xl font-semibold">Our doctors</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -57,7 +57,7 @@ export function PatientPanel({ session }: { session: Session }) {
         <ApptTable rows={mine} showDoctor onCancel={cancel} />
       </section>
       <p className="text-sm text-muted">
-        Signed in as {session.name}. You can cancel up to 2 hours before the appointment.
+        Signed in as {session.name}. Within 2 hours of an appointment, a cancel or change goes to Staff for approval.
       </p>
     </div>
   );

@@ -11,11 +11,11 @@ from .rules import Refusal, check_booking, to_time
 _SLOT_LEVEL = {"OUTSIDE_SESSION", "ENDS_AFTER_SESSION", "IN_PAST", "DOUBLE_BOOKED", "INVALID_START_TIME"}
 
 
-def free_slots(
+def day_slots(
     session: Session, *, doctor: Doctor, speciality: str, visit_type: str,
     date: dt.date, now: dt.datetime, patient_id: Optional[str],
-) -> tuple[list[str], Optional[str]]:
-    """Return (start times as HH:MM, explanation if there are none). Reuses check_booking."""
+) -> tuple[list[str], Optional[Refusal]]:
+    """Return (start times as HH:MM, why there are none). Reuses check_booking."""
     slots: list[str] = []
     reasons: list[Refusal] = []
     for minute in range(9 * 60, 18 * 60, config.SLOT_STEP_MIN):
@@ -31,5 +31,12 @@ def free_slots(
     if slots:
         return slots, None
     day_level = [r for r in reasons if r.code not in _SLOT_LEVEL]
-    pick = (day_level or reasons or [None])[0]
-    return [], pick.message if pick else "No slots available."
+    return [], (day_level or reasons or [None])[0]
+
+
+def free_slots(session: Session, **kwargs) -> tuple[list[str], Optional[str]]:
+    """day_slots with the explanation as plain words, for the website."""
+    slots, refusal = day_slots(session, **kwargs)
+    if slots:
+        return slots, None
+    return [], refusal.message if refusal else "No slots available."

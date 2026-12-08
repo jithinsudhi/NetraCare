@@ -8,7 +8,7 @@ from sqlmodel import Session
 from . import config
 from .db import engine, init_db
 from .loader import load_core, load_pack2
-from .routers import appointments, auth, chat, doctors, fact, search_debug, slots, summary, urgent
+from .routers import appointments, approvals, auth, chat, doctors, fact, search_debug, slots, summary, urgent
 from .rules import Refusal
 
 
@@ -38,5 +38,5 @@ async def refusal_handler(_: Request, exc: Refusal):
     return JSONResponse(status_code=exc.status_code, content=content)
 
 
-for r in (auth, doctors, slots, appointments, fact, urgent, summary, chat, search_debug):
+for r in (auth, doctors, slots, appointments, fact, urgent, summary, chat, search_debug, approvals):
     app.include_router(r.router)

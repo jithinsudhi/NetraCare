@@ -1,6 +1,6 @@
 # NetraCare: Plan and Spec
 
-Sections 1-12 are Iteration 1 and 13-22 are Iteration 2 (both built). **Iteration 3 (patient chat, RAG) starts at section 23.** Prompts: [PROMPTS-iteration-2.md](PROMPTS-iteration-2.md), [PROMPTS-iteration-3.md](PROMPTS-iteration-3.md). Where iterations differ, the later one wins.
+Sections 1-12 are Iteration 1, 13-22 Iteration 2, 23-30 Iteration 3 (all built). **Iteration 4 (booking agent) starts at section 31.** Prompts: [2](PROMPTS-iteration-2.md), [3](PROMPTS-iteration-3.md), [4](PROMPTS-iteration-4.md). Where iterations differ, the later one wins.
 
 # Iteration 1
 
@@ -442,3 +442,66 @@ The table in section 10 of the Iteration 3 handout, plus: every check in section
 ## 30. Be ready to explain
 
 How a document becomes chunks; what an embedding is; why both keyword and vector search; where the sources come from; who decides "I don't know" (the model sets `answered`, **code** decides what is shown).
+
+---
+
+# Iteration 4: A chat agent that books for the patient
+
+Goal: the patient chat becomes a LangGraph agent that finds free slots and books, cancels and reschedules after the patient confirms. **The API still decides what is allowed.** Target above all: **0 bookings that break a clinic rule**.
+
+Scope: R1 to R6, plus a scenario runner. Doctor leave (R7, optional) is **not** built.
+
+## 31. Decisions
+
+| Part | Choice |
+|---|---|
+| Agent | Our own `StateGraph`: `red_flag` → `agent` ⇄ `tools` (`ToolNode`, `tools_condition`) |
+| Memory | `InMemorySaver`; the stored thread is `patient_id:thread_id`, so one patient cannot open another's chat |
+| Shared actions | `backend/app/booking.py`: book, cancel, reschedule, approvals. Endpoints and tools both call it. `rules.py` is unchanged |
+| Tools | `backend/app/tools.py`. Graph and prompt in `backend/app/agent.py` |
+| Patient identity | From the login, passed in the graph config. Never a tool argument |
+| Clock | `NOW_OVERRIDE`; `CLINIC_NOW` (data pack 4) is accepted too |
+
+## 32. Data pack 4
+
+`data/documents/clinic_policy_faq.md` replaced (rebuild the index; now 40 sections). Added `data/agent_scenarios.csv`, `data/leave_scenarios.csv` (R7 only), `data/README-pack4.md`.
+
+## 33. API (R1)
+
+- `POST /appointments/{id}/reschedule {doctor_id, date, start_time}`: same speciality, visit type and reason. The new booking is checked as if the old one were cancelled; both changes are committed together or not at all.
+- A patient's cancel or reschedule inside 2 hours saves an `ApprovalRequest` and returns `INSIDE_2_HOURS` with `outcome: to_staff`. The appointment stays booked. A reschedule that breaks a rule is refused at once, not sent to Staff.
+- One pending request per appointment (a newer one replaces it). A request whose appointment is no longer booked drops off the list.
+- `GET /staff/approvals`, `POST /staff/approvals/{id}/approve|reject` (Staff). Approve carries out the action as Staff and checks the rules again; if refused, the request stays pending.
+- `AppointmentOut.request` shows the latest request, for example "Cancel request waiting for Staff".
+
+## 34. Tools (R2)
+
+`search_clinic_docs`, `list_doctors`, `find_slots`, `my_appointments`, `book_appointment`, `cancel_appointment`, `reschedule_appointment`.
+
+- `find_slots`: at most 10 earliest times, optional AM/PM, plus why days had none. It lists the doctor's free time (so it works for rescheduling) and separately reports any patient rule a booking would hit.
+- A refusal is a normal result: `{"result", "reason_code", "message"}`.
+- Action tools must be the only tool call in their step, so that resuming after a confirmation cannot repeat another tool.
+
+## 35. Graph, prompt and memory (R3, R4)
+
+- The system prompt is rebuilt for every model call: now, a 30-day calendar (open / holiday / Sunday), clinic hours, doctors, patient name and age, upcoming appointments, requests waiting, past visits. **No doctor notes, no health profile.**
+- The model sees at most the last 20 messages, starting at a patient message.
+- Step limit 20. Reached: "Sorry, I can't finish that just now. Please try again, or ask Staff at the front desk."
+
+## 36. Confirm before acting (R5)
+
+- Action tools call `interrupt()` with a one-line summary before the API. Nothing changes before Confirm.
+- `POST /chat {thread_id, message}` or `{thread_id, confirm}`. Response `{type, text, sources, pending_action}`.
+- A typed message while an action waits counts as No, then the message is handled.
+- After a successful action (booked, rescheduled, cancelled, sent to Staff) **code writes the reply**; the model is not called again. So one message carries out at most one action. Refusals go back to the model to explain.
+- If the model fails after an action has run, code still reports what happened.
+
+## 37. Safety and answers (R6)
+
+- The `red_flag` node checks every typed message first. Red flag: urgent case from chat, fixed emergency text, no model call. Check failed: the message is removed from the conversation and the chat says it couldn't check it.
+- `search_clinic_docs` runs the Iteration 3 answer chain (its `booking` reply is gone). Code adds the sources; the model never receives them. If a turn only searched and found nothing, code shows the fixed message word for word.
+- The Iteration 3 rewrite step is removed.
+
+## 38. Done when
+
+The table in section 10 of the Iteration 4 handout, every earlier check, and no key in the repository. `scripts/run_scenarios.py` plays `agent_scenarios.csv` on the fixed clock against the real model.
