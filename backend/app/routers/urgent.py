@@ -17,7 +17,7 @@ def _out(c: UrgentCase, session: Session) -> UrgentCaseOut:
     p = session.get(Patient, c.patient_id)
     return UrgentCaseOut(
         id=c.id, patient_id=c.patient_id, patient_name=p.name if p else "", mobile=p.mobile if p else "",
-        appointment_id=c.appointment_id, reason=c.reason, category=c.category, why=c.why,
+        appointment_id=c.appointment_id, reason=c.reason, category=c.category, why=c.why, source=c.source,
         created_at=c.created_at.replace(tzinfo=dt.timezone.utc),  # SQLite drops the zone
     )
 

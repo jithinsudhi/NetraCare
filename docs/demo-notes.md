@@ -48,3 +48,47 @@ starts without a key. Every call has a timeout (`LLM_TIMEOUT_SECONDS`).
   clinic name is not a diagnosis. This is why the notes are always shown underneath.
 - **What is the weakest point?** If Gemini is down, urgent patients get no emergency message, only "try again, or
   call the clinic if it's urgent". That follows the spec: never book without checking.
+
+# Iteration 3: the patient chat
+
+## How a document becomes searchable
+
+`python build_index.py` splits each file in `data/documents/` on its `##` headings (38 sections), splits a section
+again only if it is over 1,000 characters (Cataract surgery and LASIK, so 40 chunks), and puts the heading at the
+top of every chunk. Each chunk gets `source`, `section` and `chunk_id`. An **embedding** is a list of numbers for a
+piece of text, built so that texts with similar meaning lie close together. Chroma stores one per chunk.
+
+## A patient asks "What should I avoid after it?"
+
+1. `ChatPanel.tsx` sends `POST /chat` with the message and the last 6 messages. The history lives only in the browser.
+2. `routers/chat.py` checks the role (patient) and length (500).
+3. **Red-flag check** on the patient's own words. Red flag: urgent case marked "chat", fixed emergency message, stop.
+   Check failed: "We couldn't check your message just now", stop.
+4. **Rewrite.** Sent: the instructions, the history and the message. Back: "What should I avoid after cataract surgery?"
+   Skipped when there is no history.
+5. **Hybrid search.** BM25 (shared words, rare words count more) and vector search (closest meaning) each give 4
+   chunks. `EnsembleRetriever` merges them by rank with equal weight, and the top 4 are kept. The question's
+   embedding is the only thing sent out.
+6. **Answer.** Sent: the rules, the 4 chunks labelled with `chunk_id`, and the rewritten question. No name, mobile or
+   appointments. Back, parsed by `PydanticOutputParser`: `kind`, `answered`, `answer`, `source_ids`.
+7. **Code decides what is shown.** Not answered, no ids, or an id that was not retrieved: the fixed "I don't know"
+   message. Otherwise the answer, with sources built from the chunks' stored metadata.
+
+Any failure in steps 4 to 6: "Sorry, I can't answer just now." Nothing is guessed.
+
+## Questions you may be asked
+
+- **Why both searches?** "HbA1c" is found by the exact word; "the operation to straighten his eye" shares almost no
+  words with "Squint surgery" and is found by meaning. Show both in Search debug.
+- **Who decides "I don't know", the model or the code?** Both. The model says whether the chunks answer the question;
+  code refuses to show an answer without valid sources.
+- **Why is there a `kind` field?** Booking requests, non-eye problems and off-topic messages have no source. The model
+  picks the kind and code writes the words.
+- **What can code not check?** That an answer is correct, or that it names no condition. Those rest on the prompt, so
+  test them. A real chunk id does not prove the sentence came from that chunk.
+- **What went wrong while building?** The safety check flagged slowly worsening wavy lines as an emergency (fixed by a
+  rule about gradual change, then re-tested on all red-flag samples). "Can I cancel one hour before?" began with "Yes".
+  "Is my blurry vision a cataract?" got "I don't know" instead of a speciality.
+- **Weakest points:** routing depends on the right section reaching the top 4. "My eyes water and itch a little" goes
+  to Dry eye, not General, because the General section is not retrieved. The safety check sees only the latest
+  message, not the history.

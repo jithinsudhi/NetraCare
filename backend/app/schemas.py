@@ -95,6 +95,7 @@ class UrgentCaseOut(BaseModel):
     reason: str
     category: str
     why: str
+    source: str  # booking / chat
     created_at: dt.datetime
 
 
@@ -112,3 +113,34 @@ class SummaryOut(BaseModel):
     summary: str
     available: bool
     visits: list[VisitOut]
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str
+
+
+class ChatRequest(BaseModel):
+    message: str  # length checked in the endpoint, for a plain refusal message
+    history: list[ChatMessage] = Field(default_factory=list, max_length=50)  # only the last 6 are used
+
+
+class ChatOut(BaseModel):
+    type: Literal["answer", "unknown", "emergency", "booking", "not_eye", "off_topic"]
+    text: str
+    sources: list[str] = Field(default_factory=list)  # built by code from chunk metadata
+
+
+# Staff only.
+class SearchHit(BaseModel):
+    chunk_id: str
+    source: str
+    section: str
+    score: float
+
+
+class SearchDebugOut(BaseModel):
+    keyword: list[SearchHit]
+    vector: list[SearchHit]
+    hybrid: list[SearchHit]
+    error: Optional[str] = None

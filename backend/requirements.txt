@@ -7,3 +7,9 @@ httpx
 langchain
 langchain-google-genai
 python-dotenv
+chromadb
+langchain-chroma
+langchain-classic
+langchain-community
+langchain-text-splitters
+rank-bm25

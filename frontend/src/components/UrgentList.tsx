@@ -15,7 +15,7 @@ export function UrgentList({ cases, onSeen }: { cases: UrgentCase[]; onSeen: (c:
             <p className="break-words">&ldquo;{c.reason}&rdquo;</p>
             <p className="text-danger">{label(c.category)}: {c.why}</p>
             <p className="text-muted">
-              {new Date(c.created_at).toLocaleString("en-GB")} · {c.appointment_id ? `Booking ${c.appointment_id}` : "Not booked"}
+              {new Date(c.created_at).toLocaleString("en-GB")} · {c.source === "chat" ? "From chat" : c.appointment_id ? `Booking ${c.appointment_id}` : "Not booked"}
             </p>
           </div>
           <button className="btn py-1" onClick={() => onSeen(c)}>Mark seen</button>

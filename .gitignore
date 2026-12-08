@@ -3,6 +3,7 @@
 .venv/
 __pycache__/
 *.db
+chroma_index/
 .pytest_cache/
 node_modules/
 dist/

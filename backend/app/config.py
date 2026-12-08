@@ -21,6 +21,9 @@ LOAD_PACK2 = os.getenv("NETRACARE_LOAD_PACK2", "1") != "0"
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "google_genai")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS") or 15)
+# Patient chat (Iteration 3). Changing the embedding model means rebuilding the index.
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or "models/gemini-embedding-001"
+INDEX_DIR = Path(os.getenv("NETRACARE_INDEX_DIR", ROOT / "backend" / "chroma_index"))
 
 SLOT_STEP_MIN = 10
 DURATION_MIN = {"new": 20, "follow_up": 10}

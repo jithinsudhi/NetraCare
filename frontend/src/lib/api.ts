@@ -14,8 +14,14 @@ export interface Fact { fact: string; caveat: string; fallback: boolean }
 export interface Booking extends Appointment { emergency_message: string | null }
 export interface UrgentCase {
   id: number; patient_id: string; patient_name: string; mobile: string; appointment_id: string | null;
-  reason: string; category: string; why: string; created_at: string;
+  reason: string; category: string; why: string; source: "booking" | "chat"; created_at: string;
 }
+export interface ChatTurn { role: "user" | "assistant"; text: string }
+export interface ChatReply {
+  type: "answer" | "unknown" | "emergency" | "booking" | "not_eye" | "off_topic"; text: string; sources: string[];
+}
+export interface SearchHit { chunk_id: string; source: string; section: string; score: number }
+export interface SearchResult { keyword: SearchHit[]; vector: SearchHit[]; hybrid: SearchHit[]; error: string | null }
 export interface Visit { date: string; doctor_name: string; speciality: string; visit_type: string; reason: string | null; note: string | null }
 export interface Summary { summary: string; available: boolean; visits: Visit[] }
 
@@ -62,6 +68,8 @@ export const api = {
   slots: (p: { doctor_id: string; date: string; speciality: string; visit_type: string; patient_id?: string }) =>
     call<SlotsResult>("GET", "/slots" + qs(p)),
   book: (body: Record<string, unknown>) => call<Booking>("POST", "/appointments", body),
+  chat: (message: string, history: ChatTurn[]) => call<ChatReply>("POST", "/chat", { message, history }),
+  searchDebug: (q: string) => call<SearchResult>("GET", "/staff/search-debug" + qs({ q })),
   urgentCases: () => call<UrgentCase[]>("GET", "/urgent-cases"),
   markSeen: (id: number) => call<UrgentCase>("POST", `/urgent-cases/${id}/seen`),
   summary: (patientId: string, appointmentId: string) =>

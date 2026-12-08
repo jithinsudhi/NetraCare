@@ -6,11 +6,12 @@ _tmp = tempfile.mkdtemp()
 os.environ["NETRACARE_DB_URL"] = f"sqlite:///{_tmp}/test.db"
 os.environ["NOW_OVERRIDE"] = "2026-11-02T10:00"
 os.environ["NETRACARE_LOAD_PACK2"] = "0"  # test_pack2.py loads it explicitly
+os.environ["NETRACARE_INDEX_DIR"] = f"{_tmp}/chroma"  # never the real index
 
 import pytest  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
-from app import llm, loader, red_flags  # noqa: E402
+from app import llm, loader, rag, red_flags  # noqa: E402
 from app.db import engine, init_db  # noqa: E402
 
 
@@ -21,7 +22,11 @@ def no_real_llm(monkeypatch):
     def refuse(temperature):
         raise RuntimeError("real LLM calls are disabled in tests")
 
+    def refuse_embeddings():
+        raise RuntimeError("real embedding calls are disabled in tests")
+
     monkeypatch.setattr(llm, "chat_model", refuse)
+    monkeypatch.setattr(rag, "embeddings", refuse_embeddings)
     # Bookings in tests are "not a red flag" unless a test says otherwise.
     monkeypatch.setattr(
         red_flags, "check_red_flags",

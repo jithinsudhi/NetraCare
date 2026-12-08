@@ -12,6 +12,7 @@ _NEW_COLUMNS = {
         "doctor_note": "VARCHAR",
         "urgent": "BOOLEAN NOT NULL DEFAULT 0",
     },
+    "urgentcase": {"source": "VARCHAR NOT NULL DEFAULT 'booking'"},
 }
 
 

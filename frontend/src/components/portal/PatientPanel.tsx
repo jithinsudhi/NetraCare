@@ -6,6 +6,7 @@ import { errText, kindOf, type Notice } from "@/lib/utils";
 import { ApptTable } from "@/components/ApptTable";
 import { Banner } from "@/components/Banner";
 import { BookingForm } from "@/components/BookingForm";
+import { ChatPanel } from "@/components/ChatPanel";
 import { FactCard } from "@/components/FactCard";
 
 export function PatientPanel({ session }: { session: Session }) {
@@ -36,6 +37,7 @@ export function PatientPanel({ session }: { session: Session }) {
     <div className="grid gap-6">
       <Banner notice={notice} />
       <FactCard />
+      <ChatPanel />
       <section className="grid gap-3">
         <h2 className="text-xl font-semibold">Our doctors</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -47,7 +49,9 @@ export function PatientPanel({ session }: { session: Session }) {
           ))}
         </div>
       </section>
-      <BookingForm doctors={doctors} ready onResult={(n, booked) => { setNotice(n); if (booked) refresh(); }} />
+      <div id="book" className="scroll-mt-24">
+        <BookingForm doctors={doctors} ready onResult={(n, booked) => { setNotice(n); if (booked) refresh(); }} />
+      </div>
       <section className="grid gap-3">
         <h2 className="text-xl font-semibold">My appointments</h2>
         <ApptTable rows={mine} showDoctor onCancel={cancel} />

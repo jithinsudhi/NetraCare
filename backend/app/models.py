@@ -68,3 +68,4 @@ class UrgentCase(SQLModel, table=True):
     why: str
     created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.timezone.utc))
     seen_at: Optional[dt.datetime] = None
+    source: str = "booking"  # booking / chat

@@ -7,6 +7,7 @@ import { errText, kindOf, type Notice } from "@/lib/utils";
 import { ApptTable } from "@/components/ApptTable";
 import { Banner } from "@/components/Banner";
 import { BookingForm } from "@/components/BookingForm";
+import { SearchDebug } from "@/components/SearchDebug";
 
 export function StaffPanel() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -111,6 +112,7 @@ export function StaffPanel() {
         </div>
         <ApptTable rows={rows} showPatient showDoctor onCancel={cancel} />
       </section>
+      <SearchDebug />
     </div>
   );
 }
