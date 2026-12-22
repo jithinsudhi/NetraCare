@@ -46,7 +46,7 @@ def book(body: BookRequest, user: User = Depends(require_role("patient", "staff"
 
     appt, red_flag = booking.book(
         session, patient_id=patient_id, doctor_id=body.doctor_id, speciality=body.speciality,
-        visit_type=body.visit_type, date=body.date, start=body.start_time, reason=body.reason,
+        visit_type=body.visit_type, date=body.date, start=body.start_time, reason=body.reason, role=user.role,
     )
     return BookingOut(
         **_out(appt, session, user.role).model_dump(), emergency_message=EMERGENCY_MESSAGE if red_flag else None,

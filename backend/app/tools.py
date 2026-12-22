@@ -162,10 +162,13 @@ def find_slots(
                         break
                     found.append({"doctor_id": doctor.id, "doctor": doctor.name, "speciality": wanted,
                                   "date": day.isoformat(), "day": f"{day:%A}", "time": time})
-                    if patient_rule is None:
+                    # Asked as "new" first: otherwise a follow-up rule hides "you already have this booking".
+                    for kind in dict.fromkeys(("new", visit_type)):
+                        if patient_rule is not None:
+                            break
                         try:
                             check_booking(
-                                session, doctor=doctor, speciality=wanted, visit_type=visit_type, date=day,
+                                session, doctor=doctor, speciality=wanted, visit_type=kind, date=day,
                                 start=dt.time.fromisoformat(time), now=now, patient_id=_patient(config),
                             )
                         except Refusal as r:

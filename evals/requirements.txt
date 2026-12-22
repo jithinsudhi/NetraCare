@@ -1,0 +1,15 @@
+# Extra packages for the evals, on top of backend/requirements.txt.
+appdirs
+datasets
+diskcache
+instructor
+langchain-openai
+nest-asyncio
+networkx
+openai
+pillow
+tiktoken
+typer
+# Then install RAGAS itself without its dependencies:
+#   pip install --no-deps ragas==0.4.4
+# It lists scikit-network, which has no build for Python 3.14 and is not needed for the metrics used here.

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlmodel import Session
 
-from . import config
+from . import config, tracing
 from .db import engine, init_db
 from .loader import load_core, load_pack2
 from .routers import appointments, approvals, auth, chat, doctors, fact, search_debug, slots, summary, urgent
@@ -20,6 +20,7 @@ async def lifespan(app: FastAPI):
         if config.LOAD_PACK2:
             load_pack2(session)  # insert-only
     yield
+    tracing.flush()
 
 
 app = FastAPI(title="NetraCare", lifespan=lifespan)

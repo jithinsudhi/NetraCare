@@ -246,3 +246,17 @@ def test_only_patients_chat(client):
     token = client.post("/login", json={"role": "staff", "name": "Sam"}).json()["token"]
     r = client.post("/chat", json={"thread_id": "t", "message": "hi"}, headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
+
+
+def test_find_slots_reports_an_existing_booking_before_a_follow_up_rule(session):
+    """P01 has a Cataract booking and saw Dr. Rao: asking Dr. Iyer for a follow-up must report the booking."""
+    from app import loader
+    from app.tools import find_slots
+
+    loader.load_pack2(session)
+    result = find_slots.invoke(
+        {"visit_type": "follow_up", "date_from": "2026-11-04", "date_to": "2026-11-04",
+         "speciality": "Cataract", "doctor_id": "D2"},
+        config={"configurable": {"patient_id": "P01"}},
+    )
+    assert result["booking_a_new_one_would_be_refused"]["reason_code"] == "ACTIVE_BOOKING_EXISTS"

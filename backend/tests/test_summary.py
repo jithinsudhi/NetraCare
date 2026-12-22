@@ -64,3 +64,19 @@ def test_record_leaves_out_missing_values_and_long_replies_are_cut(monkeypatch):
     reply = "word " * 100 + "end. " + "extra " * 50 + "tail."
     monkeypatch.setattr(llm, "chat_model", lambda temperature: FakeListChatModel(responses=[reply]))
     assert len(llm.doctor_summary(record).split()) <= llm.SUMMARY_MAX_WORDS
+
+
+def test_a_visit_without_a_note_is_left_out_of_the_record_when_others_have_notes():
+    visit = {"doctor": "Dr. Anand Rao", "speciality": "Cataract"}
+    record = llm.build_record(age=68, general_health=None, allergies=None, todays_reason=None, visits=[
+        {**visit, "date": "2026-10-12", "note": None}, {**visit, "date": "2026-08-10", "note": "Glare at night."},
+    ])
+    assert "2026-10-12" not in record and "2026-08-10" in record
+    only = llm.build_record(age=68, general_health=None, allergies=None, todays_reason=None,
+                            visits=[{**visit, "date": "2026-10-12", "note": None}])
+    assert "2026-10-12" in only
+
+
+def test_the_word_limit_does_not_cut_at_a_doctor_title():
+    text = "Age 68. " + "On Monday Dr. Shah recorded a stable finding in both eyes. " * 3
+    assert llm._limit_words(text, 20) == "Age 68. On Monday Dr. Shah recorded a stable finding in both eyes."

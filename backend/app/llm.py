@@ -16,14 +16,15 @@ from . import config
 log = logging.getLogger(__name__)
 
 
-def chat_model(temperature: float):
-    """Raises if the model or key is missing; callers handle every failure."""
-    if not config.LLM_MODEL:
+def chat_model(temperature: float, model: str | None = None):
+    """model defaults to LLM_MODEL (the eval judges may use another). Raises if the model or key is missing; callers handle every failure."""
+    model = model or config.LLM_MODEL
+    if not model:
         raise RuntimeError("LLM_MODEL is not set")
     if config.LLM_PROVIDER == "google_genai" and not (os.getenv("GOOGLE_API_KEY") or "").strip():
         raise RuntimeError("GOOGLE_API_KEY is not set")
     return init_chat_model(
-        config.LLM_MODEL, model_provider=config.LLM_PROVIDER, temperature=temperature,
+        model, model_provider=config.LLM_PROVIDER, temperature=temperature,
         timeout=config.LLM_TIMEOUT_SECONDS, max_retries=1,
     )
 
@@ -108,6 +109,9 @@ def build_record(
     if not visits:
         lines.append("Past visits: none on record")
     else:
+        # A visit with no note has nothing to summarise, and the model was seen to turn one into
+        # "no previous visits". The doctor still sees every visit listed below the summary.
+        visits = [v for v in visits if v.get("note")] or visits
         lines.append("Past visits, newest first:")
         for v in visits:
             line = f"- {v['date']}, {v['doctor']}, {v['speciality']} clinic"
@@ -117,7 +121,8 @@ def build_record(
 
 def _limit_words(text: str, limit: int) -> str:
     """Safety net for the word limit: drop whole sentences from the end."""
-    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    # The full stop in "Dr. Shah" does not end a sentence.
+    sentences = re.split(r"(?<!\bDr\.)(?<=[.!?])\s+", " ".join(text.split()))
     while len(sentences) > 1 and len(" ".join(sentences).split()) > limit:
         sentences.pop()
     return " ".join(" ".join(sentences).split()[:limit])

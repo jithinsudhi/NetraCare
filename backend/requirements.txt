@@ -18,3 +18,4 @@ langchain-core
 google-genai
 pydantic
 sqlalchemy
+opik

@@ -2,12 +2,12 @@
 from fastapi import APIRouter, Depends
 from sqlmodel import Session, select
 
-from .. import clock, llm
+from .. import records
 from ..auth import User, require_role
 from ..db import get_session
-from ..models import Appointment, Doctor, Patient, PatientProfile
+from ..models import Appointment, Patient
 from ..rules import Refusal
-from ..schemas import SummaryOut, VisitOut
+from ..schemas import SummaryOut
 
 router = APIRouter(tags=["summary"])
 
@@ -34,29 +34,5 @@ def patient_summary(
     if not opened or opened.patient_id != patient_id or opened.doctor_id != user.doctor_id or not seeing or not patient:
         raise Refusal("NOT_YOUR_PATIENT", "You can only open patients booked with you.", 403)
 
-    completed = session.exec(
-        select(Appointment)
-        .where(Appointment.patient_id == patient_id, Appointment.status == "completed")
-        .order_by(Appointment.date.desc(), Appointment.start_time.desc())
-    ).all()
-    visits = [
-        VisitOut(
-            date=a.date, doctor_name=session.get(Doctor, a.doctor_id).name, speciality=a.speciality,
-            visit_type=a.visit_type, reason=a.reason, note=a.doctor_note,
-        )
-        for a in completed
-    ]
-
-    profile = session.get(PatientProfile, patient_id)
-    record = llm.build_record(
-        age=clock.now().year - patient.year_of_birth if patient.year_of_birth else None,
-        general_health=profile.general_health if profile else None,
-        allergies=profile.allergies if profile else None,
-        todays_reason=opened.reason,
-        visits=[
-            {"date": v.date.isoformat(), "doctor": v.doctor_name, "speciality": v.speciality, "note": v.note}
-            for v in visits
-        ],
-    )
-    summary = llm.doctor_summary(record)
+    summary, visits, _ = records.summarise(session, patient, opened.reason)
     return SummaryOut(summary=summary or UNAVAILABLE, available=summary is not None, visits=visits)

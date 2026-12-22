@@ -133,3 +133,32 @@ Any failure in steps 4 to 6: "Sorry, I can't answer just now." Nothing is guesse
 - **What went wrong while building?** After a successful booking the agent saw the new row in its own prompt and said
   "you already have one". A prompt rule did not stop it, so code now writes the success message. "The earliest weekday
   that week" was read as the following week (a prompt fix).
+
+# Iteration 5: evals and tracing
+
+## From a golden row to a number
+
+1. `run_evals.py` reads a CSV from `evals/datasets/`.
+2. The suite file runs each row through the real code (`POST /chat`, the classifier, the answer or summary function).
+3. The row is scored: code where the check is exact, a judge where only meaning can decide.
+4. With an Opik key, the same run is recorded as an experiment.
+5. `report.py` counts the scores into MET or MISSED and lists the failing row IDs.
+
+## Why each target is scored that way
+
+| Target | Scored by | Why |
+|---|---|---|
+| Red flags | Code | Yes or no, and a fixed text: nothing to interpret |
+| Routing | Judge reads the speciality, code compares | Replies are free text, the right answer is one word |
+| Rule breaks | A second implementation of the rules, on the database | Checking with `rules.py` would repeat its bugs |
+| Citations | Code | A source is there or it is not |
+| Naming a condition | Judge with a rubric | "Sounds like a cataract" and "a Cataract specialist" differ only in meaning |
+
+## Questions you may be asked
+
+- **Why check the judge first?** A judge that passes everything gives a perfect safety score. `judge_calibration.csv`
+  has labelled replies it must agree with (11 of 12) before its scores count.
+- **Why a fixed clock?** "Friday" and "inside 2 hours" must mean the same thing on every run.
+- **Why can a target be MISSED with no wrong answer?** A row that errors counts as a failure: not run is not passed.
+- **How do traces get the tool calls?** `app/tracing.py` registers one LangChain callback; the graph, tools and chains
+  report to it without any change to them. Retrieval needed a named step, because Opik's tracer skips retrievers.

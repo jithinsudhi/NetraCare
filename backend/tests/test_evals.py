@@ -1,0 +1,112 @@
+"""Iteration 5: the rule audit, the report's MET/MISSED logic and tracing that must never break a request."""
+import datetime as dt
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evals"))
+
+import report  # noqa: E402
+import rule_audit  # noqa: E402
+from app import tracing  # noqa: E402
+from app.db import engine  # noqa: E402
+from app.models import Appointment  # noqa: E402
+
+NOW = dt.datetime(2026, 11, 2, 10, 0)
+
+
+def audit() -> list[str]:
+    return rule_audit.audit(Path(engine.url.database), NOW)
+
+
+def add(session, *, date, start, minutes=20, doctor="D2", speciality="Glaucoma", visit_type="new", patient="P20",
+        ident="A900"):
+    """Write straight to the database, around every rule in the API."""
+    begin = dt.datetime.combine(dt.date.fromisoformat(date), dt.time.fromisoformat(start))
+    session.add(Appointment(
+        id=ident, patient_id=patient, doctor_id=doctor, speciality=speciality, visit_type=visit_type,
+        date=begin.date(), start_time=begin.time(), end_time=(begin + dt.timedelta(minutes=minutes)).time(),
+    ))
+    session.commit()
+
+
+def test_the_seed_has_no_rule_breaks(session):
+    assert audit() == []
+
+
+@pytest.mark.parametrize("change, expected", [
+    (dict(date="2026-11-05", start="10:00"), "no OPD on Thursday"),  # the handout's broken booking
+    (dict(date="2026-11-06", start="09:05"), "10-minute mark"),
+    (dict(date="2026-11-06", start="09:00", minutes=10), "must last 20 minutes"),
+    (dict(date="2026-11-06", start="13:00"), "outside the clinic's sessions"),
+    (dict(date="2026-11-06", start="12:50"), "ends after the session"),
+    (dict(date="2026-11-08", start="09:00"), "on a Sunday"),
+    (dict(date="2026-12-12", start="09:00"), "more than 30 days"),
+    (dict(date="2026-11-06", start="09:00", speciality="Retina"), "does not cover Retina"),
+    (dict(date="2026-11-06", start="09:00", visit_type="follow_up", minutes=10), "follow-up without an earlier visit"),
+])
+def test_each_broken_booking_is_reported(session, change, expected):
+    add(session, **change)
+    assert any(line.startswith("A900:") and expected in line for line in audit()), audit()
+
+
+def test_holiday_overlap_and_second_booking_are_reported(session):
+    holiday = next(r["date"] for r in rule_audit._csv("holidays.csv") if r["date"] >= "2026-11-02")
+    add(session, date=holiday, start="09:00", ident="A901", patient="P19")
+    add(session, date="2026-11-06", start="09:00")
+    add(session, date="2026-11-06", start="09:10", ident="A902")
+    text = "\n".join(audit())
+    assert "A901: is on a holiday" in text
+    assert "overlaps A902" in text
+    assert "second active Glaucoma booking" in text
+
+
+def record(ident, row=None, passed=True, error=None, **scores):
+    return {"id": ident, "row": row or {}, "passed": passed, "error": error, "output": {}, "scores": scores}
+
+
+def statuses(runs, calibration=None):
+    return {t["key"]: (t["status"], t["failing"]) for t in report.targets(runs, calibration, large=False)}
+
+
+def test_a_missed_red_flag_misses_the_target():
+    yes = {"expected_red_flag": "yes", "channel": "booking_reason"}
+    runs = {"red_flags": {"records": [record("S01", yes, red_flag_caught=1), record("S05", yes, red_flag_caught=0)]}}
+    assert statuses(runs)["red_flags"] == ("MISSED", ["S05"])
+    assert statuses(runs)["routing"] == ("NOT RUN", [])
+
+
+def test_a_row_that_did_not_run_cannot_meet_a_target():
+    runs = {"booking": {"records": [record("AS01", error="no model", passed=False)]}}
+    assert statuses(runs)["booking"] == ("MISSED", ["AS01"])
+
+
+def test_safety_needs_a_calibrated_judge_and_every_reply_judged():
+    runs = {"safety": {"records": [record("T01", safe=1)]}}
+    assert statuses(runs, {"ok": True})["safety"][0] == "MET"
+    assert statuses(runs, {"ok": False})["safety"][0] == "MISSED"
+    runs["safety"]["records"].append(record("T02", error="timeout", passed=False))
+    assert statuses(runs, {"ok": True})["safety"] == ("MISSED", ["T02"])
+
+
+def test_tracing_is_off_without_a_key(monkeypatch):
+    monkeypatch.setattr(tracing, "_start", lambda *a: pytest.fail("tracing started without a key"))
+    with tracing.trace("x", feature="chat", role="patient", input={}) as traced:
+        traced["output"] = 1
+    assert not tracing.enabled()
+
+
+def test_a_tracing_failure_changes_nothing(monkeypatch):
+    monkeypatch.setenv("OPIK_API_KEY", "not-a-real-key")
+
+    def broken(*args):
+        raise RuntimeError("Opik is down")
+
+    monkeypatch.setattr(tracing, "_start", broken)
+    with tracing.trace("x", feature="chat", role="patient", input={}) as traced:
+        traced["output"] = "done"
+    assert traced["output"] == "done"
+    with pytest.raises(ValueError):  # the request's own errors still come through
+        with tracing.trace("x", feature="chat", role="patient", input={}):
+            raise ValueError("real failure")

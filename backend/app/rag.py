@@ -15,6 +15,7 @@ from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableLambda
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 from pydantic import BaseModel, Field
 
@@ -142,7 +143,8 @@ def _hybrid_retriever() -> EnsembleRetriever:
 
 
 def hybrid_search(question: str) -> list[Document]:
-    return _hybrid_retriever().invoke(question)[:TOP_K]
+    # A named step, so a trace shows the chunks found (Opik's tracer skips retriever events).
+    return RunnableLambda(lambda q: _hybrid_retriever().invoke(q)[:TOP_K], name="retrieval").invoke(question)
 
 
 def _hit(doc: Document, score: float) -> dict:

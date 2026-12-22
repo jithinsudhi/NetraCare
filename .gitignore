@@ -7,3 +7,7 @@ chroma_index/
 .pytest_cache/
 node_modules/
 dist/
+
+# Eval run output (summary.md and notes.md are committed)
+evals/results/*.csv
+evals/results/*.json

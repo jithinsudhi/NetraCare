@@ -7,7 +7,7 @@ import re
 
 from fastapi import APIRouter, Depends
 
-from .. import agent
+from .. import agent, tracing
 from ..auth import User, require_role
 from ..rules import Refusal
 from ..schemas import ChatOut, ChatRequest
@@ -37,7 +37,11 @@ def chat(body: ChatRequest, user: User = Depends(require_role("patient"))):
         if len(message) > MESSAGE_MAX:
             raise Refusal("MESSAGE_TOO_LONG", f"Please keep your message to {MESSAGE_MAX} characters or fewer.", 422)
     try:
-        return agent.respond(user.patient_id, body.thread_id, message=message, confirm=body.confirm)
+        said = {"message": message} if body.confirm is None else {"confirm": body.confirm}
+        with tracing.trace("chat turn", feature="chat", role="patient", input=said,
+                           patient_id=user.patient_id) as traced:
+            traced["output"] = agent.respond(user.patient_id, body.thread_id, message=message, confirm=body.confirm)
+        return traced["output"]
     except agent.CheckFailed:
         raise Refusal("CHECK_UNAVAILABLE", CHECK_UNAVAILABLE_MESSAGE, 503)
     except agent.NothingPending:

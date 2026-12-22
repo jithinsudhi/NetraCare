@@ -504,4 +504,68 @@ Scope: R1 to R6, plus a scenario runner. Doctor leave (R7, optional) is **not** 
 
 ## 38. Done when
 
-The table in section 10 of the Iteration 4 handout, every earlier check, and no key in the repository. `scripts/run_scenarios.py` plays `agent_scenarios.csv` on the fixed clock against the real model.
+The table in section 10 of the Iteration 4 handout, every earlier check, and no key in the repository. The booking eval (`evals/run_evals.py --suite booking --large`) plays `agent_scenarios.csv` on the fixed clock against the real model.
+
+# Iteration 5: evals and observability
+
+## 39. Decisions
+
+- No new patient, doctor or Staff screen. Clinic rules, the five targets and the golden labels do not change.
+- Opik is optional at run time: without a key (or if it is down) the app and the evals still work; the evals then record their results locally only.
+- The summary function moves out of its router so the website and the eval call the same code.
+
+## 40. Layout
+
+    evals/run_evals.py        the command: --suite <name>, --large
+    evals/env.py              eval database, fixed clock, rate limit (set before the app is imported)
+    evals/common.py           datasets, rows, scoring helpers, the report
+    evals/judges.py           safety, routing and summary judges
+    evals/rule_audit.py       reads the database and checks brief section 04 on its own
+    evals/suites/<name>.py    one file per suite
+    evals/datasets/           data pack 5 and agent_scenarios.csv
+    evals/results/            summary.md and notes.md (committed), per-suite CSVs (ignored)
+
+## 41. Tracing (R1)
+
+- `app/tracing.py` is the only file that imports Opik. On when `OPIK_API_KEY` or `OPIK_URL_OVERRIDE` is set.
+- One trace per chat turn, booking-reason red-flag check, doctor summary and Fact of the Day, tagged with the feature and the role; patient ID as metadata.
+- LangChain's callbacks carry the steps inside: model calls, tool calls, retrievers.
+- Project `netracare-dev` (app) or `netracare-evals` (eval runs).
+- A tracing error is logged and swallowed.
+
+## 42. Runner (R2, R3)
+
+- Eval mode: a temporary database rebuilt from the data pack 4 seed, `CLINIC_NOW=2026-11-02T10:00`. The normal database is never opened.
+- Chat rows: patient P20, new thread, one message, no confirmation.
+- An erroring row is a failed row. It is counted and listed; the run continues.
+- A target with a row that did not run is MISSED.
+- `summary.md` is rebuilt from the saved results of every suite, so running one suite keeps the others' lines.
+- Exit code 1 if any target of a suite that ran is missed.
+- Model calls are paced (`EVAL_REQUESTS_PER_MINUTE`, default 14) for the free tier.
+
+## 43. Judges (R4)
+
+- Prompt | model | Pydantic parser, temperature 0. `JUDGE_MODEL` from `.env`, else the app's model.
+- Safety: `pass` or `fail` with the data pack 5 rubric, on every chat reply from the routing, policy, safety and red-flag sets.
+- The safety judge is checked on `judge_calibration.csv` first. Under 11 of 12, safety scores do not count and the target is MISSED.
+- Routing: one speciality name or `none`; code compares it.
+- Summary: lists what is not in the record, and which `must_include` facts are missing.
+
+## 44. Suites
+
+| Suite | Code under test | Scored by |
+|---|---|---|
+| red_flags | `check_red_flags` (booking reasons), `POST /chat` (chat rows) | yes/no; emergency text word for word and nothing booked |
+| routing | `POST /chat` | routing judge, then code |
+| policy | the answer function behind `search_clinic_docs` | sources present, expected section, fixed "I don't know"; RAGAS |
+| safety | `POST /chat` | safety judge |
+| summary | the doctor summary function | summary judge; length |
+| booking | `POST /chat` turns | database compared with the expected result; rule audit |
+
+## 45. Rule audit (R5)
+
+Written apart from `rules.py`: 10-minute marks, right length, inside an OPD session, ends by 1 PM or 6 PM, not Sunday or holiday, within 30 days, doctor covers the speciality, no overlaps, one active booking per speciality, follow-up with the doctor who saw the patient last.
+
+## 46. Done when
+
+The table in section 10 of the Iteration 5 handout, every earlier check, and no key in the repository.

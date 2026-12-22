@@ -15,6 +15,45 @@ Booking website for a fictional eye clinic. All data is synthetic. See [SPEC.md]
 The LLM never decides whether a booking is allowed. The chat agent chooses tools and explains; `rules.py` decides, and
 nothing changes until the patient confirms.
 
+## Evals and tracing (Iteration 5)
+
+### Opik (optional, free)
+
+1. Create a free account at comet.com/opik and copy your API key.
+2. Add to `backend/.env`: `OPIK_API_KEY=<your key>` and `OPIK_WORKSPACE=<your workspace name>`.
+3. Restart the backend.
+
+The running app then sends traces to the `netracare-dev` project (chat turns, red-flag checks, doctor summaries,
+Fact of the Day) and eval runs go to `netracare-evals`. Keep both projects private: traces hold patient messages.
+Without a key the app and the evals work as before, with no traces and no experiments.
+
+### Install the eval packages
+
+```powershell
+cd backend
+.venv\Scripts\activate
+pip install -r requirements.txt -r ..\evals\requirements.txt
+pip install --no-deps ragas==0.4.4     # see the note in evals\requirements.txt
+python build_index.py                  # if you have not built the search index
+```
+
+### Run
+
+With the same virtual environment, from the `evals` folder:
+
+```powershell
+cd ..\evals
+python run_evals.py                     # six suites, small sets (about 20-30 minutes on the free tier)
+python run_evals.py --suite red_flags   # one suite: red_flags, routing, policy, safety, summary, booking
+python run_evals.py --large             # large sets
+python run_evals.py --calibrate         # only check the safety judge (12 rows)
+python rule_audit.py --demo             # a hand-made broken booking, caught by the audit
+```
+
+Results: [evals/results/summary.md](evals/results/summary.md), plus one CSV per suite (not committed). The command
+exits with 1 if a target is missed. It uses its own database (`evals/eval.db`) with the clock fixed at
+2 November 2026 10:00. `JUDGE_MODEL` and `EVAL_REQUESTS_PER_MINUTE` in `backend/.env` are optional.
+
 ## The agent graph
 
 ```mermaid
@@ -109,11 +148,8 @@ To run `questions.csv` and `routing_samples.csv` through the real chat (about 10
 .\.venv\Scripts\python.exe scripts\check_chat.py
 ```
 
-To play the 24 booking scenarios on a fixed clock (about 15 minutes, uses quota; your own database is not touched):
-
-```powershell
-.\.venv\Scripts\python.exe scripts\run_scenarios.py
-```
+To play the 24 booking scenarios, use the booking eval on the large set (see "Evals and tracing" above):
+`python run_evals.py --suite booking --large` from the `evals` folder.
 
 ## Check Iteration 4 by hand
 

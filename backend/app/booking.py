@@ -8,7 +8,7 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-from . import clock, config, red_flags
+from . import clock, config, red_flags, tracing
 from .models import Appointment, ApprovalRequest, Doctor, UrgentCase
 from .rules import Refusal, check_booking, check_cancel, to_time
 
@@ -60,7 +60,7 @@ def _new_appointment(session: Session, *, start: dt.time, visit_type: str, **fie
 
 def book(
     session: Session, *, patient_id: str, doctor_id: str, speciality: str, visit_type: str,
-    date: dt.date, start: dt.time, reason: Optional[str], source: str = "booking",
+    date: dt.date, start: dt.time, reason: Optional[str], source: str = "booking", role: str = "patient",
 ) -> tuple[Appointment, bool]:
     """Return (appointment, red_flag). Raises Refusal; on a red flag the refusal carries emergency_message."""
     doctor = get_doctor(session, doctor_id)
@@ -68,7 +68,11 @@ def book(
 
     # Safety check first: before any clinic rule, and outside the lock because the call is slow.
     try:
-        flag = red_flags.check_red_flags(reason)
+        # Inside a chat turn this joins the chat's trace.
+        with tracing.trace("red-flag check", feature="red_flag", role=role, input={"reason": reason},
+                           patient_id=patient_id) as traced:
+            flag = red_flags.check_red_flags(reason)
+            traced["output"] = flag.model_dump()
     except red_flags.CheckUnavailable:
         raise Refusal("CHECK_UNAVAILABLE", CHECK_UNAVAILABLE_MESSAGE, 503)
 
