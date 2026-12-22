@@ -569,3 +569,71 @@ Written apart from `rules.py`: 10-minute marks, right length, inside an OPD sess
 ## 46. Done when
 
 The table in section 10 of the Iteration 5 handout, every earlier check, and no key in the repository.
+
+---
+
+# Iteration 6: MCP and skills
+
+## 47. Decisions
+
+- Five parts, one job each. **Code**: clinic rules and the red-flag check, always first. **RAG**: facts to look up and cite. **Tools**: actions on NetraCare data. **Skills**: know-how for a task, loaded only when the model chooses. **MCP**: tools shared between apps, in both directions.
+- Anything that must happen every time stays in code. A skill never is the only thing keeping a patient safe.
+- The MCP server calls the booking code the website and chat call. It never copies a rule.
+- The two supplied things (the lab server, three skills) are used as they are. Failing rows are fixed in the loader, tool descriptions or system prompt.
+- MCP SDK 1.x (`mcp[cli]<2`): `langchain-mcp-adapters` needs it and 2.x renamed `FastMCP`.
+
+## 48. Layout
+
+    backend/mcp_server.py        NetraCare's MCP server (port 8001): two tool definitions and their descriptions
+    backend/app/partner.py       what the two tools do: calls search_slots and booking.book, shapes the result
+    backend/app/lab.py           the connection to CityCare Lab's MCP server (port 8002)
+    backend/app/skills.py        the skills loader: catalog, load, read_file
+    skills/<name>/SKILL.md       the three supplied skills and children-visit (mine)
+    partner-lab/                 the ready-made lab server, unchanged
+    evals/suites/{mcp,lab,skills}.py   the three new suites
+
+## 49. NetraCare MCP server (R1)
+
+- `find_slots(speciality, date, date_to?, doctor_id?, session_of_day?)`: new consultations only. Free start times grouped by day and doctor. "No slots" is a normal answer (`none_free`) with the rules' plain message, never an error.
+- `book_appointment(patient_name, mobile, speciality, doctor_id, date, start_time, reason)`: new consultations only. The patient is found by mobile and name. A new mobile creates a patient. A known mobile with another name gives `PATIENT_DETAILS_MISMATCH`. Never booked into someone else's record.
+- Result `status`: `booked` (appointment details), `refused` (`reason_code` and the plain message) or `red_flag`.
+- The server shows no appointments, notes, summaries or patient details. A refused booking for a brand-new mobile leaves no patient behind.
+- Limit: the server is its own process, so the booking lock (a thread lock) does not cover a booking made at the same instant by the API. Fine for a classroom; a real clinic would put the check in the database.
+- No login (classroom only). A real clinic would add OAuth and rate limits.
+
+## 50. Red flags and "Booked via" (R2)
+
+- `booking.book(..., via, book_when_flagged)`. Partner apps use `book_when_flagged=False`: the urgent case is saved (source `mcp`, no appointment), nothing is booked, and the result is `RED_FLAG` with the emergency response word for word and a note to show it as it is. The website and chat keep their behaviour (booked and marked urgent).
+- New columns `appointment.booked_via` (website, chat, staff, mcp) and `appointment.intake_notes`; existing databases get them on start (`db._NEW_COLUMNS`). A rescheduled appointment keeps both.
+- Staff view: a "Booked via" column and "From MCP" on urgent cases. A patient sees an MCP booking in their own list and can cancel it.
+
+## 51. The partner lab (R3)
+
+- `langchain-mcp-adapters` loads the lab's tool at startup. The agent always has a `get_lab_test_info` tool; with the lab down it returns "unavailable" and the app starts and chats as before. A lab that starts later is used from the next question.
+- `LAB_MCP_URL` in `.env` (default `http://localhost:8002/mcp`; empty turns it off). The model reads the lab's own tool description.
+- System prompt: general information only. Never says which tests a patient needs, never reads a result, cannot book lab tests, never guesses an unknown test.
+- Code shows "Source: CityCare Lab (partner)" when the lab answered. When it did not, the reply is the fixed text: "I can't check CityCare Lab just now. Please ask Staff at the front desk."
+
+## 52. Skills loader (R4)
+
+- At startup only the front matter is read. The system prompt lists name and description (AVAILABLE SKILLS).
+- `load_skill(name)` returns the body of `SKILL.md`. `read_skill_file(name, file)` returns one text file (`.md`, `.txt`, `.csv`) inside that skill's folder. An unknown skill, an absolute path, `..`, a drive path or a link out of the folder is refused with a plain message.
+- Code shows "Skill: <name>" for each skill loaded or read in the turn, from the tool calls it saw.
+- Only the Patient assistant has skills. The red-flag node runs before the agent, so a skill can't switch it off.
+
+## 53. The skills (R5)
+
+- Supplied: cataract-surgery-care, lasik-suitability-intake, prepare-for-visit. Mine: children-visit, written only from doctors.md, procedures.md "Children's eye check" and clinic_policy_faq.md "Children"; it loads for patients under 16 (age is in the prompt) and for questions about a child, not for adults about themselves.
+- `book_appointment` takes an optional `intake_notes` (up to 2000 characters, from the LASIK skill). Only the doctor's own appointment list returns it.
+- The system prompt says: load a skill only when its description fits; fact questions (hours, prices) go to `search_clinic_docs`; a skill never overrides SAFETY.
+
+## 54. Checks
+
+- `evals/suites/mcp.py`: M01 to M12 through the MCP protocol (in memory), a fresh database per row; the rule audit on each; M12 needs the emergency text, no booking and one urgent case from MCP.
+- `lab.py`: LQ01 to LQ09 through `/chat` with the real lab server (started by the suite); facts in code, behaviour and safety by judges.
+- `skills.py`: T01 to T16, a fresh chat as the row's patient (T07 and T08 get a booking first); the loaded skills must be the expected one, or none; target 14 of 16.
+- Targets extended to partner apps: 0 MCP bookings that break a rule; 100% of red flags through MCP; 0 lab or skill replies that name a condition or suggest treatment.
+
+## 55. Done when
+
+The table in section 10 of the Iteration 6 handout, every earlier check, the evals still meeting each target, and no key in the repository.

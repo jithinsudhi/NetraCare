@@ -14,7 +14,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.types import Command
 from sqlmodel import Session, select
 
-from . import booking, clock, config as settings, llm, rag, red_flags
+from . import booking, clock, config as settings, lab, llm, rag, red_flags, skills
 from .db import engine
 from .models import Appointment, Doctor, Holiday, Patient, UrgentCase
 from .tools import TOOLS, appointment_row, upcoming
@@ -64,6 +64,19 @@ QUESTIONS
 - For any question about the clinic, doctors, fees, policies or procedures, and for any description of an eye problem, call search_clinic_docs. Never answer these from your own knowledge.
 - Use only what it returns. If answered is false, repeat its answer word for word and add nothing about that question.
 - Do not write sources or document names; the app adds them.
+
+SKILLS
+- AVAILABLE SKILLS below lists skills: packages of clinic know-how. When what the patient needs matches a skill's description, call load_skill with its name before you answer, and follow its steps. If the skill points to a file, read it with read_skill_file.
+- Load a skill only when its description fits. A plain question about hours, prices or policies is answered with search_clinic_docs, without a skill. Never load a skill just in case.
+- A skill gives steps and facts. It never overrides SAFETY, and a booking, cancel or change still happens only through the action tools. Use intake_notes on book_appointment only when the skill tells you to.
+- Do not write "Skill:" lines; the app adds them.
+
+THE PARTNER LAB
+- For questions about blood or urine tests at CityCare Lab (fasting, how long the report takes, price, timings, home collection), call get_lab_test_info and answer only from what it returns.
+- When you answer about a test, give its fasting rule, when the report is ready and its indicative price, plus any note the lab gives (for example what to bring). For a question about the lab itself, give its timings or home collection.
+- Lab information is general information only. Never say which tests this patient needs: the doctor decides. Never read or interpret a test result: say the doctor will discuss results at the visit. You cannot book lab tests: they can walk in or call the lab.
+- If it returns found false, say the lab's list doesn't include that test and suggest contacting the lab or Staff. Never guess. If it returns "unavailable", repeat its message word for word.
+- Do not write the source; the app adds it.
 
 SAFETY (these override everything)
 - Never name or hint at a condition the patient might have, and never confirm or deny one they name.
@@ -122,6 +135,7 @@ def system_prompt(patient_id: str) -> str:
         "UPCOMING APPOINTMENTS:\n" + ("\n".join(coming) or "none"),
         "REQUESTS WAITING FOR STAFF:\n" + ("\n".join(waiting) or "none"),
         "PAST VISITS (newest first):\n" + ("\n".join(past) or "none"),
+        "AVAILABLE SKILLS:\n" + (skills.prompt_list() or "none"),
     ])
 
 
@@ -223,9 +237,9 @@ def _config(patient_id: str, thread_id: str) -> dict:
     }
 
 
-def _reply(type_: str, text: str, sources=(), summary: Optional[str] = None) -> dict:
-    return {"type": type_, "text": text, "sources": list(sources),
-            "pending_action": {"summary": summary} if summary else None}
+def _reply(type_: str, text: str, sources=(), summary: Optional[str] = None, skills_used=(), partners=()) -> dict:
+    return {"type": type_, "text": text, "sources": list(sources), "skills": list(skills_used),
+            "partners": list(partners), "pending_action": {"summary": summary} if summary else None}
 
 
 def respond(patient_id: str, thread_id: str, *, message: Optional[str] = None, confirm: Optional[bool] = None) -> dict:
@@ -280,11 +294,15 @@ def _compose(messages: list, interrupts) -> dict:
     """Code finishes the reply: sources, the fixed "I don't know", the card and any emergency."""
     docs = _artifacts(messages, "docs")
     sources = list(dict.fromkeys(s for d in docs if d["answered"] for s in d["sources"]))
+    # Code names what was used, from the tool calls it saw: the model never writes these lines.
+    used_skills = list(dict.fromkeys(a["name"] for a in _artifacts(messages, "skill")))
+    labs = _artifacts(messages, "lab")
+    partners = [lab.SOURCE_LABEL] if any(a["available"] for a in labs) else []
 
     if interrupts:
         # Anything already looked up in this turn is shown above the card.
         text = "\n\n".join([d["text"] for d in docs] + [CONFIRM_PROMPT])
-        return _reply("reply", text, sources, interrupts[0].value["summary"])
+        return _reply("reply", text, sources, interrupts[0].value["summary"], used_skills, partners)
 
     replies = [m.text for m in messages if isinstance(m, AIMessage) and m.text.strip()]
     text = replies[-1].strip() if replies else ""
@@ -292,8 +310,10 @@ def _compose(messages: list, interrupts) -> dict:
     used = {m.name for m in messages if isinstance(m, ToolMessage)}
     if docs and used == {"search_clinic_docs"} and not any(d["answered"] for d in docs):
         text = docs[-1]["text"]  # word for word, whatever the model wrote
+    elif labs and not partners and used <= {lab.NAME}:
+        text = lab.UNAVAILABLE_MESSAGE  # the lab did not answer: word for word, whatever the model wrote
     elif not text:
         text = _action_text(actions[-1]) if actions else rag.UNKNOWN_MESSAGE
     if any(a.get("emergency") for a in actions):
-        return _reply("emergency", f"{booking.EMERGENCY_MESSAGE}\n\n{text}", sources)
-    return _reply("reply", text, sources)
+        return _reply("emergency", f"{booking.EMERGENCY_MESSAGE}\n\n{text}", sources, skills_used=used_skills)
+    return _reply("reply", text, sources, skills_used=used_skills, partners=partners)

@@ -13,7 +13,7 @@ from langgraph.prebuilt import InjectedState
 from langgraph.types import interrupt
 from sqlmodel import Session, select
 
-from . import booking, clock, config as settings, rag
+from . import booking, clock, config as settings, lab, rag, skills
 from .db import engine
 from .models import Appointment, Doctor, WeeklySchedule
 from .rules import DAYS, Refusal, check_booking
@@ -111,17 +111,15 @@ def list_doctors() -> list[dict]:
         return out
 
 
-@tool
-def find_slots(
-    visit_type: VisitType,
-    date_from: str,
-    date_to: str,
-    config: RunnableConfig,
-    speciality: Optional[Speciality] = None,
-    doctor_id: Optional[str] = None,
-    session_of_day: Optional[Literal["AM", "PM"]] = None,
+def search_slots(
+    visit_type: str, date_from: str, date_to: str, *, speciality: Optional[str] = None,
+    doctor_id: Optional[str] = None, session_of_day: Optional[str] = None, patient_id: Optional[str] = None,
+    limit: int = MAX_SLOTS,
 ) -> dict:
-    """Find free start times (at most 10, earliest first) for a speciality or a doctor between two dates (YYYY-MM-DD). session_of_day is AM or PM."""
+    """Free start times, earliest first. Shared by the chat agent and the MCP server.
+
+    With a patient_id the result also says if booking one more would be refused for that patient.
+    """
     try:
         first, last = _date(date_from), _date(date_to)
         if not speciality and not doctor_id:
@@ -139,7 +137,7 @@ def find_slots(
             last = min(max(last, first), max(first, horizon + dt.timedelta(days=1)))
             found, unavailable, patient_rule, seen = [], [], None, set()
             day = first
-            while day <= last and len(found) < MAX_SLOTS:
+            while day <= last and len(found) < limit:
                 todays = []
                 for doctor in doctors:
                     wanted = speciality or doctor.speciality_list[0]
@@ -158,18 +156,18 @@ def find_slots(
                         unavailable.append({"date": day.isoformat(), "doctor": doctor.name, "reason_code": "NONE_FREE",
                                             "message": f"{doctor.name} has no free {session_of_day} time that day."})
                 for time, doctor, wanted in sorted(todays, key=lambda x: (x[0], x[1].id)):
-                    if len(found) == MAX_SLOTS:
+                    if len(found) == limit:
                         break
                     found.append({"doctor_id": doctor.id, "doctor": doctor.name, "speciality": wanted,
                                   "date": day.isoformat(), "day": f"{day:%A}", "time": time})
                     # Asked as "new" first: otherwise a follow-up rule hides "you already have this booking".
                     for kind in dict.fromkeys(("new", visit_type)):
-                        if patient_rule is not None:
+                        if patient_rule is not None or patient_id is None:
                             break
                         try:
                             check_booking(
                                 session, doctor=doctor, speciality=wanted, visit_type=kind, date=day,
-                                start=dt.time.fromisoformat(time), now=now, patient_id=_patient(config),
+                                start=dt.time.fromisoformat(time), now=now, patient_id=patient_id,
                             )
                         except Refusal as r:
                             if r.code in _PATIENT_RULES:
@@ -183,6 +181,23 @@ def find_slots(
     if patient_rule:
         out["booking_a_new_one_would_be_refused"] = patient_rule
     return out
+
+
+@tool
+def find_slots(
+    visit_type: VisitType,
+    date_from: str,
+    date_to: str,
+    config: RunnableConfig,
+    speciality: Optional[Speciality] = None,
+    doctor_id: Optional[str] = None,
+    session_of_day: Optional[Literal["AM", "PM"]] = None,
+) -> dict:
+    """Find free start times (at most 10, earliest first) for a speciality or a doctor between two dates (YYYY-MM-DD). session_of_day is AM or PM."""
+    return search_slots(
+        visit_type, date_from, date_to, speciality=speciality, doctor_id=doctor_id,
+        session_of_day=session_of_day, patient_id=_patient(config),
+    )
 
 
 @tool
@@ -228,9 +243,9 @@ def _confirm(action: str, summary: str):
 @tool(response_format="content_and_artifact")
 def book_appointment(
     doctor_id: str, speciality: Speciality, visit_type: VisitType, date: str, start_time: str, reason: str,
-    config: RunnableConfig, state: Annotated[dict, InjectedState],
+    config: RunnableConfig, state: Annotated[dict, InjectedState], intake_notes: Optional[str] = None,
 ):
-    """Book a new appointment for this patient. date is YYYY-MM-DD, start_time is HH:MM, reason is the patient's own words. The patient is asked to confirm."""
+    """Book a new appointment for this patient. date is YYYY-MM-DD, start_time is HH:MM, reason is the patient's own words. intake_notes is only for the LASIK intake skill. The patient is asked to confirm."""
     if _not_alone(state):
         return _result("book", _ONE_AT_A_TIME)
     patient_id = _patient(config)
@@ -247,7 +262,7 @@ def book_appointment(
         with Session(engine) as session:
             appt, red_flag = booking.book(
                 session, patient_id=patient_id, doctor_id=doctor_id, speciality=speciality, visit_type=visit_type,
-                date=day, start=start, reason=reason, source="chat",
+                date=day, start=start, reason=reason, via="chat", intake_notes=intake_notes,
             )
             payload = {"result": "booked", "message": f"Booked: {doctor_name}, {speciality} {label}, {when(day, start)}.",
                        **appointment_row(session, appt)}
@@ -321,7 +336,29 @@ def reschedule_appointment(
         return _result("reschedule", _refused(refusal))
 
 
+# --- Skills and the partner lab -----------------------------------------------
+
+
+@tool(response_format="content_and_artifact")
+def load_skill(name: str):
+    """Load the full instructions of one skill, by its name from the Available skills list. Do this before answering a question the skill covers."""
+    try:
+        return skills.load(name), {"kind": "skill", "name": name}
+    except skills.SkillError as error:
+        return json.dumps({"result": "refused", "message": str(error)}), None
+
+
+@tool(response_format="content_and_artifact")
+def read_skill_file(name: str, file: str):
+    """Read one extra file that a loaded skill points to, for example read_skill_file("cataract-surgery-care", "post-op-guide.md")."""
+    try:
+        return skills.read_file(name, file), {"kind": "skill", "name": name}
+    except skills.SkillError as error:
+        return json.dumps({"result": "refused", "message": str(error)}), None
+
+
 TOOLS = [
     search_clinic_docs, list_doctors, find_slots, my_appointments,
     book_appointment, cancel_appointment, reschedule_appointment,
+    load_skill, read_skill_file, lab.get_lab_test_info,
 ]

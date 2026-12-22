@@ -8,16 +8,17 @@ export interface Appointment {
   id: string; patient_id: string; patient_name: string; doctor_id: string; doctor_name: string;
   speciality: string; visit_type: string; date: string; start_time: string; end_time: string; status: string;
   reason: string | null; urgent: boolean; request: string | null;
+  booked_via: "website" | "chat" | "staff" | "mcp"; intake_notes: string | null;
 }
 export interface SlotsResult { slots: string[]; message: string | null }
 export interface Fact { fact: string; caveat: string; fallback: boolean }
 export interface Booking extends Appointment { emergency_message: string | null }
 export interface UrgentCase {
   id: number; patient_id: string; patient_name: string; mobile: string; appointment_id: string | null;
-  reason: string; category: string; why: string; source: "booking" | "chat"; created_at: string;
+  reason: string; category: string; why: string; source: "booking" | "chat" | "mcp"; created_at: string;
 }
 export interface ChatReply {
-  type: "reply" | "emergency"; text: string; sources: string[]; pending_action: { summary: string } | null;
+  type: "reply" | "emergency"; text: string; sources: string[]; skills: string[]; partners: string[]; pending_action: { summary: string } | null;
 }
 export interface Approval {
   id: number; action: "cancel" | "reschedule"; status: string; appointment_id: string; patient_name: string;

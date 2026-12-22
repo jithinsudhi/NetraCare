@@ -50,6 +50,8 @@ class Appointment(SQLModel, table=True):
     reason: Optional[str] = Field(default=None, max_length=300)  # what the patient said
     doctor_note: Optional[str] = None  # doctors only: never send to a patient
     urgent: bool = False  # the red-flag check flagged the reason
+    booked_via: str = "website"  # website / chat / staff / mcp
+    intake_notes: Optional[str] = None  # the patient's own answers to the LASIK questions; doctors only
 
 
 class PatientProfile(SQLModel, table=True):
@@ -68,7 +70,7 @@ class UrgentCase(SQLModel, table=True):
     why: str
     created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.timezone.utc))
     seen_at: Optional[dt.datetime] = None
-    source: str = "booking"  # booking / chat
+    source: str = "booking"  # booking / chat / mcp
 
 
 class ApprovalRequest(SQLModel, table=True):

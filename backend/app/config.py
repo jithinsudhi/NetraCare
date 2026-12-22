@@ -23,6 +23,12 @@ LLM_MODEL = os.getenv("LLM_MODEL", "")
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS") or 15)
 # Patient chat (Iteration 3). Changing the embedding model means rebuilding the index.
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or "models/gemini-embedding-001"
+# Iteration 6: agent skills, the partner lab, and the MCP server.
+SKILLS_DIR = Path(os.getenv("NETRACARE_SKILLS_DIR", ROOT / "skills"))
+# Empty turns the connection off. The lab server is the ready-made one in partner-lab/.
+LAB_MCP_URL = os.getenv("LAB_MCP_URL", "http://localhost:8002/mcp")
+LAB_TIMEOUT_SECONDS = float(os.getenv("LAB_TIMEOUT_SECONDS") or 6)
+MCP_PORT = int(os.getenv("MCP_PORT") or 8001)
 INDEX_DIR = Path(os.getenv("NETRACARE_INDEX_DIR", ROOT / "backend" / "chroma_index"))
 
 SLOT_STEP_MIN = 10

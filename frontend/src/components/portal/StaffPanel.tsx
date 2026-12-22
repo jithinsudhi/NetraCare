@@ -132,7 +132,7 @@ export function StaffPanel() {
           </label>
           <button className="btn" onClick={() => { setFDate(""); setFDoctor(""); }}>Clear filters</button>
         </div>
-        <ApptTable rows={rows} showPatient showDoctor onCancel={cancel} />
+        <ApptTable rows={rows} showPatient showDoctor showVia onCancel={cancel} />
       </section>
       <SearchDebug />
     </div>

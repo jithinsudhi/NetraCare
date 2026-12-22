@@ -29,6 +29,8 @@ from langchain_core.tracers.context import register_configure_hook  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
 from app import config, llm, loader  # noqa: E402
+
+config = config  # the suites read the lab address from here
 from app.db import engine, init_db  # noqa: E402
 
 

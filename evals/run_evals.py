@@ -165,9 +165,11 @@ def main(argv: list[str]) -> int:
 
     ran = set(names)
     print(f"\n{env.usage.calls} model calls, {env.usage.tokens:,} tokens. Report: {summary_path}")
-    missed = [t for t in report.targets(report.load_runs(size), calibration, args.large)
-              if report.TARGET_SUITES[t["key"]] & ran and t["status"] != "MET"]
-    for t in report.targets(report.load_runs(size), calibration, args.large):
+    runs = report.load_runs(size)
+    everything = report.targets(runs, calibration, args.large) + [
+        c for c in report.checks(runs, calibration) if c["key"] in report.TARGET_SUITES]
+    missed = [t for t in everything if report.TARGET_SUITES[t["key"]] & ran and t["status"] != "MET"]
+    for t in everything:
         if report.TARGET_SUITES[t["key"]] & ran:
             print(f"  {t['status']:7} {t['name']}: {t['value']} {', '.join(t['failing'])}")
     return 1 if missed else 0

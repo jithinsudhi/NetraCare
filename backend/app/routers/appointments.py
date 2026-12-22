@@ -23,6 +23,7 @@ def _out(a: Appointment, session: Session, role: str) -> AppointmentOut:
         doctor_name=d.name if d else "", speciality=a.speciality, visit_type=a.visit_type, date=a.date,
         start_time=a.start_time.strftime("%H:%M"), end_time=a.end_time.strftime("%H:%M"), status=a.status,
         reason=a.reason, urgent=a.urgent and role != "patient", request=booking.request_label(session, a),
+        booked_via=a.booked_via, intake_notes=a.intake_notes if role == "doctor" else None,
     )
 
 
@@ -47,6 +48,7 @@ def book(body: BookRequest, user: User = Depends(require_role("patient", "staff"
     appt, red_flag = booking.book(
         session, patient_id=patient_id, doctor_id=body.doctor_id, speciality=body.speciality,
         visit_type=body.visit_type, date=body.date, start=body.start_time, reason=body.reason, role=user.role,
+        via="staff" if user.role == "staff" else "website",
     )
     return BookingOut(
         **_out(appt, session, user.role).model_dump(), emergency_message=EMERGENCY_MESSAGE if red_flag else None,

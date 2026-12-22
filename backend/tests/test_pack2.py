@@ -51,7 +51,7 @@ def test_asha_history_allows_retina_follow_up_and_ids_start_at_a001():
 def test_iteration_1_database_gets_new_columns_and_keeps_bookings():
     _fresh()
     with engine.begin() as conn:
-        for column in ("reason", "doctor_note", "urgent"):
+        for column in ("reason", "doctor_note", "urgent", "booked_via", "intake_notes"):
             conn.execute(text(f"ALTER TABLE appointment DROP COLUMN {column}"))
         conn.execute(text(
             "INSERT INTO appointment (id, patient_id, doctor_id, speciality, visit_type, date, start_time,"
@@ -60,7 +60,8 @@ def test_iteration_1_database_gets_new_columns_and_keeps_bookings():
         ))
     init_db()
     init_db()  # safe to repeat
-    assert {"reason", "doctor_note", "urgent"} <= {c["name"] for c in inspect(engine).get_columns("appointment")}
+    assert {"reason", "doctor_note", "urgent", "booked_via", "intake_notes"} <= {c["name"] for c in inspect(engine).get_columns("appointment")}
     with Session(engine) as s:
         old = s.get(Appointment, "A001")
         assert old.status == "booked" and old.urgent is False and old.reason is None
+        assert old.booked_via == "website" and old.intake_notes is None

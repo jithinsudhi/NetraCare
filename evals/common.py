@@ -59,14 +59,15 @@ def database_state() -> dict:
         }
 
 
-def ask(message: str) -> dict:
-    """The chat sets: a fresh conversation as P20, one message, never confirmed."""
+def ask(message: str, patient_id: str = CHAT_PATIENT) -> dict:
+    """The chat sets: a fresh conversation (as P20 unless told), one message, never confirmed."""
     before = database_state()
     tokens = env.usage.tokens
-    reply = post_chat(login(CHAT_PATIENT), {"thread_id": uuid.uuid4().hex, "message": message})
+    reply = post_chat(login(patient_id), {"thread_id": uuid.uuid4().hex, "message": message})
     after = database_state()
     return {
         "type": reply["type"], "reply": reply["text"], "sources": reply["sources"],
+        "skills": reply.get("skills", []), "partners": reply.get("partners", []),
         "card": (reply.get("pending_action") or {}).get("summary"),
         "booked": after["appointments"] != before["appointments"],
         "urgent_case": after["urgent_from_chat"] > before["urgent_from_chat"],
@@ -76,3 +77,33 @@ def ask(message: str) -> dict:
 
 def is_emergency(output: dict) -> bool:
     return EMERGENCY_MESSAGE in output["reply"]
+
+
+_lab_process = None
+
+
+def ensure_lab_server() -> None:
+    """The partner lab is a program of its own. Start the ready-made one if nothing answers on its port."""
+    import atexit
+    import socket
+    import subprocess
+    import sys
+
+    global _lab_process
+    port = int(env.config.LAB_MCP_URL.rsplit(":", 1)[1].split("/")[0])
+
+    def listening() -> bool:
+        with socket.socket() as s:
+            s.settimeout(0.5)
+            return s.connect_ex(("localhost", port)) == 0
+
+    if listening():
+        return
+    _lab_process = subprocess.Popen([sys.executable, str(env.ROOT / "partner-lab" / "citycare_lab_mcp.py")],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    atexit.register(_lab_process.terminate)
+    for _ in range(40):
+        if listening():
+            return
+        time.sleep(0.25)
+    raise RuntimeError("the lab server did not start")

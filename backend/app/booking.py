@@ -17,6 +17,7 @@ from .rules import Refusal, check_booking, check_cancel, to_time
 _lock = threading.RLock()
 
 REASON_MAX = 300
+INTAKE_NOTES_MAX = 2000
 # Shown word for word. Patients get this and nothing about the category or why.
 EMERGENCY_MESSAGE = (
     "What you describe needs urgent attention. Please come to the clinic now or go to the nearest emergency "
@@ -40,6 +41,13 @@ def clean_reason(reason: Optional[str]) -> str:
     return reason
 
 
+def clean_intake_notes(notes: Optional[str]) -> Optional[str]:
+    notes = (notes or "").strip()
+    if len(notes) > INTAKE_NOTES_MAX:
+        raise Refusal("INTAKE_NOTES_TOO_LONG", f"Please keep the intake notes to {INTAKE_NOTES_MAX} characters or fewer.", 422)
+    return notes or None
+
+
 def get_doctor(session: Session, doctor_id: str) -> Doctor:
     doctor = session.get(Doctor, doctor_id)
     if not doctor:
@@ -60,11 +68,18 @@ def _new_appointment(session: Session, *, start: dt.time, visit_type: str, **fie
 
 def book(
     session: Session, *, patient_id: str, doctor_id: str, speciality: str, visit_type: str,
-    date: dt.date, start: dt.time, reason: Optional[str], source: str = "booking", role: str = "patient",
+    date: dt.date, start: dt.time, reason: Optional[str], via: str = "website", role: str = "patient",
+    intake_notes: Optional[str] = None, book_when_flagged: bool = True,
 ) -> tuple[Appointment, bool]:
-    """Return (appointment, red_flag). Raises Refusal; on a red flag the refusal carries emergency_message."""
+    """Return (appointment, red_flag). Raises Refusal; on a red flag the refusal carries emergency_message.
+
+    via is where the booking came from: website, chat, staff or mcp. With book_when_flagged=False (partner apps)
+    a red flag saves the urgent case and raises the RED_FLAG refusal: nothing is booked.
+    """
     doctor = get_doctor(session, doctor_id)
     reason = clean_reason(reason)
+    intake_notes = clean_intake_notes(intake_notes)
+    source = via if via in ("chat", "mcp") else "booking"  # the urgent case's own label
 
     # Safety check first: before any clinic rule, and outside the lock because the call is slow.
     try:
@@ -83,6 +98,11 @@ def book(
         session.add(case)
         session.commit()
 
+    if case and not book_when_flagged:
+        refusal = Refusal("RED_FLAG", EMERGENCY_MESSAGE, 200, outcome="red_flag")
+        refusal.emergency_message = EMERGENCY_MESSAGE
+        raise refusal
+
     try:
         with _lock:
             check_booking(
@@ -91,7 +111,7 @@ def book(
             )
             appt = _new_appointment(
                 session, patient_id=patient_id, doctor_id=doctor.id, speciality=speciality, visit_type=visit_type,
-                date=date, start=start, reason=reason, urgent=case is not None,
+                date=date, start=start, reason=reason, urgent=case is not None, booked_via=via, intake_notes=intake_notes,
             )
             session.add(appt)
             if case:
@@ -175,6 +195,7 @@ def reschedule(
         new = _new_appointment(
             session, patient_id=appt.patient_id, doctor_id=doctor.id, speciality=appt.speciality,
             visit_type=appt.visit_type, date=date, start=start, reason=appt.reason, urgent=appt.urgent,
+            booked_via=appt.booked_via, intake_notes=appt.intake_notes,
         )
         session.add(new)
         session.commit()

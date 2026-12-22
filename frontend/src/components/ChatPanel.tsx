@@ -8,7 +8,7 @@ const MESSAGE_MAX = 500;
 
 type Entry =
   | { role: "user"; text: string }
-  | { role: "assistant"; text: string; type: ChatReply["type"] | "error"; sources: string[] };
+  | { role: "assistant"; text: string; type: ChatReply["type"] | "error"; sources: string[]; skills?: string[]; partners?: string[] };
 
 /** Only has to be different for each chat: the server keys it to the logged-in patient. */
 const newThreadId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -41,7 +41,7 @@ export function ChatPanel({ onChanged }: { onChanged: () => void }) {
     let failed = false;
     try {
       const r = await api.chat({ thread_id: thread, ...body });
-      reply = { role: "assistant", text: r.text, type: r.type, sources: r.sources };
+      reply = { role: "assistant", text: r.text, type: r.type, sources: r.sources, skills: r.skills, partners: r.partners };
       next = r.pending_action?.summary ?? null;
     } catch (err) {
       failed = true;
@@ -105,6 +105,8 @@ export function ChatPanel({ onChanged }: { onChanged: () => void }) {
             >
               <p className="whitespace-pre-wrap break-words">{m.text}</p>
               {m.sources.length > 0 && <p className="text-xs italic text-muted">Sources: {m.sources.join("; ")}</p>}
+              {(m.partners ?? []).length > 0 && <p className="text-xs italic text-muted">Source: {(m.partners ?? []).join("; ")}</p>}
+              {(m.skills ?? []).length > 0 && <p className="text-xs italic text-muted">Skill: {(m.skills ?? []).join(", ")}</p>}
             </div>
           ),
         )}

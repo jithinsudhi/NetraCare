@@ -80,6 +80,8 @@ class AppointmentOut(BaseModel):
     reason: Optional[str] = None
     urgent: bool = False  # always false for patients
     request: Optional[str] = None  # latest late-change request, in words
+    booked_via: str = "website"  # website / chat / staff / mcp
+    intake_notes: Optional[str] = None  # doctors only
 
 
 class BookingOut(AppointmentOut):
@@ -96,7 +98,7 @@ class UrgentCaseOut(BaseModel):
     reason: str
     category: str
     why: str
-    source: str  # booking / chat
+    source: str  # booking / chat / mcp
     created_at: dt.datetime
 
 
@@ -130,6 +132,8 @@ class ChatOut(BaseModel):
     type: Literal["reply", "emergency"]
     text: str
     sources: list[str] = Field(default_factory=list)  # added by code from the document search
+    skills: list[str] = Field(default_factory=list)  # skills loaded in this turn, added by code
+    partners: list[str] = Field(default_factory=list)  # partner systems that answered, added by code
     pending_action: Optional[PendingAction] = None
 
 

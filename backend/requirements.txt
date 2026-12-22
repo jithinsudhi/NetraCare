@@ -19,3 +19,6 @@ google-genai
 pydantic
 sqlalchemy
 opik
+mcp[cli]<2
+langchain-mcp-adapters
+pyyaml

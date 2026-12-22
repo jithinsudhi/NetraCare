@@ -43,8 +43,8 @@ With the same virtual environment, from the `evals` folder:
 
 ```powershell
 cd ..\evals
-python run_evals.py                     # six suites, small sets (about 20-30 minutes on the free tier)
-python run_evals.py --suite red_flags   # one suite: red_flags, routing, policy, safety, summary, booking
+python run_evals.py                     # nine suites, small sets (about 30-45 minutes on the free tier)
+python run_evals.py --suite red_flags   # one suite: red_flags, routing, policy, safety, summary, booking, mcp, lab, skills
 python run_evals.py --large             # large sets
 python run_evals.py --calibrate         # only check the safety judge (12 rows)
 python rule_audit.py --demo             # a hand-made broken booking, caught by the audit
@@ -168,6 +168,30 @@ for the chat and as Staff for **Search debug** (bottom of the Staff screen). The
 
 Follow the table in [SPEC.md section 20](SPEC.md). A patient can have only one active booking per speciality, so use a
 different patient for each red-flag reason. Notes for explaining the design are in [docs/demo-notes.md](docs/demo-notes.md).
+
+## MCP and skills (Iteration 6)
+
+Four programs run together, each in its own terminal, all from `backend` with the virtual environment active:
+
+```powershell
+uvicorn app.main:app --port 8000          # 1. the API
+python mcp_server.py                      # 2. NetraCare's MCP server for partner apps: http://localhost:8001/mcp
+python ..\partner-lab\citycare_lab_mcp.py  # 3. the ready-made CityCare Lab server (a partner's system): http://localhost:8002/mcp
+cd ..\frontend; npm run dev               # 4. the website (port 3000)
+```
+
+- **Try the MCP server:** `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, enter `http://localhost:8001/mcp`,
+  and call `find_slots` and `book_appointment`. The 12 calls of `evals/datasets/mcp_scenarios.csv` are the checks.
+  "Next Monday" means the coming Monday; if it is a holiday use the week after.
+- **The lab:** the chat uses it for blood-test questions. Stop it and restart the API: the chat still works and a lab
+  question gets "I can't check CityCare Lab just now". `LAB_MCP_URL` in `backend/.env` changes the address (empty turns it off).
+- **Skills:** `skills/` holds the three supplied skills and my own `children-visit`. Only the front matter goes into the
+  chat's prompt; the rest is loaded when the model asks. Each answer shows "Skill: <name>". Nothing in a skill can switch off
+  the red-flag check, which runs first in code.
+- **Staff view:** a "Booked via" column (Website, Chat, Staff, MCP) and urgent cases "From MCP (partner app)".
+- **Evals:** `python run_evals.py --suite mcp`, `--suite lab` and `--suite skills` (the lab suite starts the lab server itself).
+  Keys stay in `backend/.env`.
+- Your MCP server has no login, which is fine for a classroom project; a real clinic would add authentication and rate limits.
 
 ## Known limits
 

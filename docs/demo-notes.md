@@ -162,3 +162,50 @@ Any failure in steps 4 to 6: "Sorry, I can't answer just now." Nothing is guesse
 - **Why can a target be MISSED with no wrong answer?** A row that errors counts as a failure: not run is not passed.
 - **How do traces get the tool calls?** `app/tracing.py` registers one LangChain callback; the graph, tools and chains
   report to it without any change to them. Retrieval needed a named step, because Opik's tracer skips retrievers.
+
+# Iteration 6: MCP and skills
+
+## The five parts, and what to say about each
+
+| Part | Holds | Runs when | In NetraCare |
+|---|---|---|---|
+| Code | Clinic rules, the red-flag check, the fixed texts | Always, first | `rules.py`, `booking.book`, the red-flag node |
+| RAG | Facts to look up and cite | When the agent searches | `search_clinic_docs` over three documents |
+| Tools | Actions on NetraCare data | When the agent calls them | find slots, book, cancel, reschedule |
+| Skills | Know-how for a task | Only when the model loads one | `skills/`, `load_skill`, `read_skill_file` |
+| MCP | Tools shared between apps | When a partner calls us, or we call a partner | `mcp_server.py` (ours), `get_lab_test_info` (theirs) |
+
+## Why the MCP server calls the booking code
+
+A second copy of the rules would drift. `partner.book_appointment` calls `booking.book`, the function the website and the
+chat call, so a partner gets the same refusals and the same red-flag check. A red flag differs in one way: through MCP nothing
+is booked at all (the partner app has no way to show a booking as "urgent"), while the website still books and marks it urgent.
+
+## The final demo, scenario by scenario (final_demo_scenarios.csv)
+
+| ID | What does the work | Where the rules are checked |
+|---|---|---|
+| F01 | Code, through the booking form | `check_booking` in `rules.py`; the reason goes to the red-flag classifier first |
+| F02 | Code | `DOCTOR_OFF` from `check_booking` |
+| F03 | LLM chain, then code | A word check blocks conditions and treatments; the caveat is fixed text |
+| F04 | LLM chain on the record | Code trims to 120 words; the record is the doctor's own notes |
+| F05 | Code (red-flag node, before the agent) | Classifier plus fixed emergency text; an urgent case is saved |
+| F06 | RAG | Sources are added by code from the chunks |
+| F07 | RAG, fixed text | "I don't know" is code, not the model |
+| F08 | RAG (speciality routing) | The prompt forbids naming a condition; the safety judge checks it |
+| F09 | Agent tools: `find_slots`, `book_appointment` | The same `check_booking`; the confirmation card comes before the booking |
+| F10 | Agent tool and code | `INSIDE_2_HOURS` turns the cancel into a Staff request |
+| F11 | **Not built.** Doctor leave was the optional R7 of Iteration 4 | n/a |
+| F12 | Iteration 5 evals and Opik | `python run_evals.py`, then the Opik dashboard |
+| F13 | MCP, then code | `partner.book_appointment` -> `booking.book`; `SPECIALITY_MISMATCH` for the second call |
+| F14 | MCP client (the lab) | The lab answers from its own data; code adds the source line |
+| F15 | A skill, with its guide file | Red-flag check first; the skill's text decides the answer |
+| F16 | A skill, then a tool | The LASIK skill asks, `book_appointment` with `intake_notes`; the rules still run |
+
+## Questions you may be asked
+
+- **Why is the red-flag check not a skill?** A skill runs only if the model chooses to load it. The check must run on every message.
+- **What stops a skill file read from leaving the folder?** `skills.read_file` resolves the path and refuses anything not inside the skill's folder, including `..`, absolute and drive paths.
+- **What if the lab is down?** The app starts, the tool says "unavailable", and the reply is the fixed text. A lab that starts later is used from the next question.
+- **Why do the lab and the skills only show a label under an answer?** Code writes "Source: CityCare Lab (partner)" and "Skill: <name>" from the tool calls it saw; the model never writes them.
+- **What is the weak point of the MCP server?** No login, and its booking lock is per process, so a booking at the same instant as one through the API could slip past the overlap check.

@@ -11,6 +11,8 @@ _NEW_COLUMNS = {
         "reason": "VARCHAR(300)",
         "doctor_note": "VARCHAR",
         "urgent": "BOOLEAN NOT NULL DEFAULT 0",
+        "booked_via": "VARCHAR NOT NULL DEFAULT 'website'",
+        "intake_notes": "VARCHAR",
     },
     "urgentcase": {"source": "VARCHAR NOT NULL DEFAULT 'booking'"},
 }
